@@ -306,6 +306,13 @@
       "desc": "If StreamFlix is useful to you, a star on GitHub helps the project grow. It only takes a second.",
       "never": "Never ask again",
       "yes": "Yes, give a star"
+    },
+    "error": {
+      "title": "Something went wrong",
+      "description": "This page couldn't load. Go back, or head to the home page.",
+      "back": "Go back",
+      "home": "Home",
+      "retry": "Try again"
     }
   }
 }

@@ -306,6 +306,13 @@
       "desc": "Wenn dir StreamFlix gefällt, hilft ein Stern auf GitHub dem Projekt zu wachsen. Das dauert nur eine Sekunde.",
       "never": "Nicht mehr fragen",
       "yes": "Ja, Stern vergeben"
+    },
+    "error": {
+      "title": "Etwas ist schiefgelaufen",
+      "description": "Diese Seite konnte nicht geladen werden. Geh zurück oder zur Startseite.",
+      "back": "Zurück",
+      "home": "Start",
+      "retry": "Erneut versuchen"
     }
   }
 }
