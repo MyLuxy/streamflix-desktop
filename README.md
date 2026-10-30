@@ -1,6 +1,6 @@
-<h1 align="center" class="text-center">Streamflix Desktop</h1>
+<div align="center" dir="ltr"><h1>Streamflix Desktop</h1></div>
 
-<p align="center" class="text-center">
+<div align="center" dir="ltr">
   <img src="./.github/docs/StreamFlixLogo.png" height="235px" />
   <br />
   <strong> Desktop Port</strong> - Standalone desktop version of Streamflix Reborn
@@ -10,7 +10,7 @@
   <br />
    <a href="https://github.com/MyLuxy/streamflix-desktop/releases/latest"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/MyLuxy/streamflix-desktop/badges/downloads.json&style=for-the-badge" alt="Downloads" width="216" /></a>
   <a href="https://github.com/sponsors/MyLuxy"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor MyLuxy on GitHub" width="171" /></a>
-</p>
+</div>
 
 <details>
   <summary>Table of Contents</summary>
@@ -31,9 +31,9 @@
 
 ## About the project
 
-<p align="center" class="text-center">
+<div align="center" dir="ltr">
   <img src="./.github/docs/StreamFlixDesktop.png" alt="Streamflix Preview">
-</p>
+</div>
 
 **Streamflix Desktop** is a standalone desktop port of [Streamflix Reborn](https://git.gay/streamflix-reborn2/streamflix), itself a community continuation of the original Streamflix project created by [Lory-Stan TANASI](https://github.com/stantanasi). This port swaps the Android app shell for a Kotlin/JVM backend and a Next.js web UI, packaged as a native desktop app with Electron.
 
@@ -142,9 +142,9 @@ This application is provided "as is" for educational purposes. The developers:
 
 This project is licensed under the `Apache-2.0` License - see the [LICENSE](LICENSE) file for details
 
-<p align="center" class="text-center">
+<div align="center" dir="ltr">
   <br />
   © 2022 Lory-Stan TANASI. All rights reserved (original project)
   <br />
   © 2025 Streamflix Reborn. Built with respect for the original work.
-</p>
+</div>

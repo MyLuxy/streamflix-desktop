@@ -1,6 +1,6 @@
-<h1 align="center" class="text-center">Streamflix Desktop</h1>
+<div align="center" dir="ltr"><h1>Streamflix Desktop</h1></div>
 
-<p align="center" class="text-center">
+<div align="center" dir="ltr">
   <img src="./.github/docs/StreamFlixLogo.png" height="235px" />
   <br />
   <strong>Версия для компьютера</strong> — Streamflix Reborn без телефона и эмулятора
@@ -10,12 +10,12 @@
   <br />
    <a href="https://github.com/MyLuxy/streamflix-desktop/releases/latest"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/MyLuxy/streamflix-desktop/badges/downloads.json&style=for-the-badge" alt="Downloads" width="216" /></a>
   <a href="https://github.com/sponsors/MyLuxy"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor MyLuxy on GitHub" width="171" /></a>
-</p>
+</div>
 
-<p align="center" class="text-center">
+<div align="center" dir="ltr">
   <a href="README.md">English</a> ·
   <b>Русский</b>
-</p>
+</div>
 
 <details>
   <summary>Оглавление</summary>
@@ -36,9 +36,9 @@
 
 ## Зачем это
 
-<p align="center" class="text-center">
+<div align="center" dir="ltr">
   <img src="./.github/docs/StreamFlixDesktop.png" alt="Streamflix Preview">
-</p>
+</div>
 
 **Streamflix Desktop** — это [Streamflix Reborn](https://git.gay/streamflix-reborn2/streamflix) на ПК. Оригинал начинал [Lory-Stan TANASI](https://github.com/stantanasi), потом проект подхватило сообщество; здесь вместо Android — свой бэкенд на Kotlin и интерфейс на Next.js, всё в одном Electron-приложении.
 
@@ -130,9 +130,9 @@ npm run dev
 
 Apache-2.0 — см. [LICENSE](LICENSE).
 
-<p align="center" class="text-center">
+<div align="center" dir="ltr">
   <br />
   © 2022 Lory-Stan TANASI (оригинал)
   <br />
   © 2025 Streamflix Reborn
-</p>
+</div>
