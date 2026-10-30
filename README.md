@@ -1,6 +1,6 @@
-<h1 align="center">Streamflix Desktop</h1>
+<h1 align="center" class="text-center">Streamflix Desktop</h1>
 
-<p align="center">
+<p align="center" class="text-center">
   <img src="./.github/docs/StreamFlixLogo.png" height="235px" />
   <br />
   <strong> Desktop Port</strong> - Standalone desktop version of Streamflix Reborn
@@ -31,7 +31,7 @@
 
 ## About the project
 
-<p align="center">
+<p align="center" class="text-center">
   <img src="./.github/docs/StreamFlixDesktop.png" alt="Streamflix Preview">
 </p>
 
@@ -142,7 +142,7 @@ This application is provided "as is" for educational purposes. The developers:
 
 This project is licensed under the `Apache-2.0` License - see the [LICENSE](LICENSE) file for details
 
-<p align="center">
+<p align="center" class="text-center">
   <br />
   © 2022 Lory-Stan TANASI. All rights reserved (original project)
   <br />

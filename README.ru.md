@@ -1,6 +1,6 @@
-<h1 align="center">Streamflix Desktop</h1>
+<h1 align="center" class="text-center">Streamflix Desktop</h1>
 
-<p align="center">
+<p align="center" class="text-center">
   <img src="./.github/docs/StreamFlixLogo.png" height="235px" />
   <br />
   <strong>Версия для компьютера</strong> — Streamflix Reborn без телефона и эмулятора
@@ -12,7 +12,7 @@
   <a href="https://github.com/sponsors/MyLuxy"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor MyLuxy on GitHub" width="171" /></a>
 </p>
 
-<p align="center">
+<p align="center" class="text-center">
   <a href="README.md">English</a> ·
   <b>Русский</b>
 </p>
@@ -36,7 +36,7 @@
 
 ## Зачем это
 
-<p align="center">
+<p align="center" class="text-center">
   <img src="./.github/docs/StreamFlixDesktop.png" alt="Streamflix Preview">
 </p>
 
@@ -130,7 +130,7 @@ npm run dev
 
 Apache-2.0 — см. [LICENSE](LICENSE).
 
-<p align="center">
+<p align="center" class="text-center">
   <br />
   © 2022 Lory-Stan TANASI (оригинал)
   <br />
