@@ -38,11 +38,17 @@ const homeMeta: Record<Locale, { title: string; description: string }> = {
     description:
       "Streamen Sie tausende Filme und Serien in HD. Anime, Filme und Serien, ohne Registrierung.",
   },
+  ru: {
+    title: `${SITE_NAME}: фильмы и сериалы в HD`,
+    description:
+      "Смотрите тысячи фильмов и сериалов в HD. Аниме, фильмы и сериалы, без регистрации.",
+  },
 };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { locale } = await params;
-  const meta = isLocale(locale) ? homeMeta[locale] : homeMeta.en;
+  // map can fall behind the locale list, english copy beats taking the whole page down
+  const meta = isLocale(locale) ? homeMeta[locale] ?? homeMeta.en : homeMeta.en;
   return {
     title: meta.title,
     description: meta.description,

@@ -22,6 +22,7 @@ const titleSuffix: Record<Locale, string> = {
   fr: "streaming VF",
   es: "ver online",
   de: "online ansehen",
+  ru: "смотреть онлайн",
 };
 
 async function loadMovie(slug: string): Promise<{ data: MovieDetails; provider: string; realId: string } | null> {
@@ -43,7 +44,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { data, provider, realId } = loaded;
 
   const year = data.release_date ? new Date(data.release_date).getFullYear() : "";
-  const title = `${data.title}${year ? ` (${year})` : ""} ${titleSuffix[locale]}`;
+  const title = `${data.title}${year ? ` (${year})` : ""} ${titleSuffix[locale] ?? titleSuffix.en}`;
   const description =
     (data.overview && data.overview.slice(0, 160)) ||
     `${data.title} — ${SITE_NAME}.`;
