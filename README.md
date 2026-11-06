@@ -8,8 +8,6 @@
   An open-source desktop app for educational streaming interface, with a Kotlin backend and a Next.js/Electron frontend
   <br />
   <br />
-   <a href="https://github.com/MyLuxy/streamflix-desktop/releases/latest"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/MyLuxy/streamflix-desktop/badges/downloads.json&style=for-the-badge" alt="Downloads" width="216" /></a>
-  <a href="https://github.com/sponsors/MyLuxy"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor MyLuxy on GitHub" width="171" /></a>
 </div>
 
 <details>
