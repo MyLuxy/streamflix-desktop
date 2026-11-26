@@ -306,6 +306,13 @@
       "desc": "Si StreamFlix vous est utile, une étoile sur GitHub aide le projet à grandir. Cela ne prend qu'une seconde.",
       "never": "Ne plus demander",
       "yes": "Oui, mettre une étoile"
+    },
+    "error": {
+      "title": "Une erreur est survenue",
+      "description": "Cette page n'a pas pu se charger. Revenez en arrière ou allez à l'accueil.",
+      "back": "Retour",
+      "home": "Accueil",
+      "retry": "Réessayer"
     }
   }
 }

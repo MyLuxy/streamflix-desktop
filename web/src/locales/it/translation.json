@@ -306,6 +306,13 @@
       "desc": "Se StreamFlix ti è utile, una stella su GitHub aiuta il progetto a crescere. Ti basta un secondo.",
       "never": "Non chiedermelo più",
       "yes": "Sì, lascia una stella"
+    },
+    "error": {
+      "title": "Qualcosa è andato storto",
+      "description": "Questa pagina non è riuscita a caricarsi. Torna indietro o vai alla home.",
+      "back": "Torna indietro",
+      "home": "Home",
+      "retry": "Riprova"
     }
   }
 }
