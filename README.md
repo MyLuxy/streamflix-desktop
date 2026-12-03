@@ -8,7 +8,7 @@
   An open-source desktop app for educational streaming interface, with a Kotlin backend and a Next.js/Electron frontend
   <br />
   <br />
-  <a href="https://ko-fi.com/myluxy"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=kofi&logoColor=white" alt="Sponsor MyLuxy on Ko-fi" width="171" /></a>
+  <a href="https://ko-fi.com/myluxy"><img src=".github/sponsor-badge.svg" alt="Sponsor MyLuxy on Ko-fi" width="171" /></a>
 </div>
 
 <details>
