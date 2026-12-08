@@ -4,7 +4,6 @@ import com.streamflixreborn.streamflix.utils.MimeTypes
 import com.streamflixreborn.streamflix.utils.Uri
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
 import com.streamflixreborn.streamflix.models.Video
-import com.streamflixreborn.streamflix.providers.RidomoviesProvider
 import com.streamflixreborn.streamflix.utils.JsUnpacker
 import okhttp3.OkHttpClient
 import org.jsoup.nodes.Document
@@ -32,7 +31,7 @@ class CloseloadExtractor : Extractor() {
 
     override suspend fun extract(link: String): Video {
         val service = Service.build(mainUrl)
-        val document = service.get(link, RidomoviesProvider.URL)
+        val document = service.get(link, "https://ridomovie.to/")
         val html = document.toString()
 
         val varNameMatch = Regex("""sources\s*:\s*\[\s*\{\s*file\s*:\s*([A-Za-z_$][A-Za-z0-9_$]*)""")

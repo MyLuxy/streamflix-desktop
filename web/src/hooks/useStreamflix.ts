@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { BACKEND_URL } from "@/lib/backend";
 import type { BackendShow } from "@/lib/streamflix-mapping";
 
@@ -46,19 +47,35 @@ export async function fetchFreshPoster(
 
 // each custom genre row (custom-home-sections.ts) gets its own query, loads/fails independently
 export function useGenreItems(provider: string, genreId: string, enabled = true) {
-  return useQuery({
-    queryKey: ["streamflix", "genre", provider, genreId],
-    queryFn: async (): Promise<BackendShow[]> => {
+  const query = useInfiniteQuery({
+    queryKey: ["streamflix", "genre", "paged", provider, genreId],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam, signal }): Promise<{ items: BackendShow[]; nextPage?: number | null }> => {
       const res = await fetch(
-        `${BACKEND_URL}/api/genre?provider=${encodeURIComponent(provider)}&id=${encodeURIComponent(genreId)}&page=1`,
+        `${BACKEND_URL}/api/genre?provider=${encodeURIComponent(provider)}&id=${encodeURIComponent(genreId)}&page=${pageParam}`,
+        { signal },
       );
       if (!res.ok) throw new Error(`genre fetch failed: ${res.status}`);
       const data = await res.json();
-      return data.items ?? [];
+      return { items: data.items ?? [], nextPage: data.nextPage };
     },
+    getNextPageParam: (lastPage) => lastPage.nextPage ?? undefined,
     enabled,
-    staleTime: 1000 * 60 * 15,
+    staleTime: provider === "AnyMovie" ? 0 : 1000 * 60 * 15,
   });
+  const data = Array.from(new Map(query.data?.pages.flatMap((page) => page.items)
+    .map((item) => [`${item.type}:${item.id}`, item])).values());
+
+  // Fill sparse verified rows progressively; an empty filtered page is not the end of the catalog.
+  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
+  const pageCount = query.data?.pages.length ?? 0;
+  useEffect(() => {
+    if (enabled && hasNextPage && !isFetching && !isError && data.length < 20 && pageCount < 5) {
+      void fetchNextPage();
+    }
+  }, [enabled, hasNextPage, isFetching, isError, fetchNextPage, data.length, pageCount]);
+
+  return { ...query, data };
 }
 
 export interface StreamflixProvider {
@@ -98,9 +115,9 @@ export interface StreamflixSearchItem {
   released: string | null;
 }
 
-// plain non-hook version, for call sites managing their own query lifecycle (useInfiniteQuery in SearchPage)
-export async function searchStreamflix(provider: string, query: string): Promise<StreamflixSearchItem[]> {
-  const res = await fetch(`${BACKEND_URL}/api/search?provider=${encodeURIComponent(provider)}&q=${encodeURIComponent(query)}`);
+// Shared request for provider-scoped search queries.
+export async function searchStreamflix(provider: string, query: string, signal?: AbortSignal): Promise<StreamflixSearchItem[]> {
+  const res = await fetch(`${BACKEND_URL}/api/search?provider=${encodeURIComponent(provider)}&q=${encodeURIComponent(query)}`, { signal });
   if (!res.ok) throw new Error(`search failed: ${res.status}`);
   return res.json();
 }
@@ -109,13 +126,9 @@ export async function searchStreamflix(provider: string, query: string): Promise
 export function useStreamflixSearch(provider: string, query: string, enabled = true) {
   return useQuery({
     queryKey: ["streamflix", "search", provider, query],
-    queryFn: async (): Promise<StreamflixSearchItem[]> => {
-      const res = await fetch(`${BACKEND_URL}/api/search?provider=${encodeURIComponent(provider)}&q=${encodeURIComponent(query)}`);
-      if (!res.ok) throw new Error(`search failed: ${res.status}`);
-      return res.json();
-    },
+    queryFn: ({ signal }) => searchStreamflix(provider, query, signal),
     enabled: enabled && query.trim().length >= 2,
-    staleTime: 1000 * 60 * 2,
+    staleTime: provider === "AnyMovie" ? 0 : 1000 * 60 * 2,
   });
 }
 

@@ -17,6 +17,13 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
+import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import retrofit2.HttpException
@@ -133,10 +140,14 @@ object WiflixProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
     }
 
     // data-v is base64 of the rot13'd url, same as the site's own decodeStream()
-    private fun serverSrc(a: Element): String {
+    private fun serverSrc(a: Element, document: Document): String {
         val raw = a.attr("data-v")
         if (raw.isEmpty()) return a.attr("onclick").substringAfter("loadVideo('").substringBeforeLast("'")
-        if (raw.startsWith("http") || raw.startsWith("//")) return raw
+        if (raw.startsWith("http") || raw.startsWith("//")) return document.location().toHttpUrl().resolve(raw).toString()
+        if (raw.startsWith("fx1_") || raw.startsWith("sk1_")) {
+            return "wiflix-player:" + JSONObject()
+                .put("page", document.location()).put("fields", JSONObject(playerFields(raw, document.html())))
+        }
         val decoded = runCatching { String(java.util.Base64.getDecoder().decode(raw)) }.getOrDefault(raw)
         return decoded.map { c ->
             when (c) {
@@ -589,7 +600,7 @@ object WiflixProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
                             name = it.selectFirst("span")
                                 ?.text()
                                 ?: "",
-                            src = serverSrc(it),
+                            src = serverSrc(it, document),
                     )
                 }
             }
@@ -607,7 +618,7 @@ object WiflixProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
                             name = it.selectFirst("span")
                                 ?.text()
                                 ?: "",
-                            src = serverSrc(it),
+                            src = serverSrc(it, document),
                     )
                 }
             }
@@ -617,9 +628,41 @@ object WiflixProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
     }
 
     override suspend fun getVideo(server: Video.Server): Video {
-        val video = Extractor.extract(server.src)
+        val source = if (server.src.startsWith("wiflix-player:")) {
+            val payload = JSONObject(server.src.removePrefix("wiflix-player:"))
+            val page = payload.getString("page").toHttpUrl()
+            val fields = payload.getJSONObject("fields")
+            val body = FormBody.Builder().apply {
+                fields.keys().forEach { add(it, fields.getString(it)) }
+            }.build()
+            withContext(Dispatchers.IO) {
+                val request = Request.Builder().url(page.resolve("/ajax_player.php")!!)
+                    .header("Referer", page.toString()).header("Cookie", "h_check=25").post(body).build()
+                NetworkClient.default.newCall(request).execute().use { response ->
+                    check(response.isSuccessful) { "Wiflix player HTTP ${response.code}" }
+                    JSONObject(response.body?.string().orEmpty()).optString("u")
+                        .takeIf { it.startsWith("http") } ?: error("Wiflix player did not return a URL")
+                }
+            }
+        } else server.src
+        val video = Extractor.extract(source)
 
         return video
+    }
+
+    internal fun playerFields(token: String, html: String): Map<String, String> {
+        fun number(name: String): Long = Regex("""\b$name\s*=\s*(\d+)""").find(html)?.groupValues?.get(1)?.toLong()
+            ?: error("Wiflix player parameter $name missing")
+        val encoded = Regex("""\b_a\s*=\s*\[([\d,\s]+)]""").find(html)?.groupValues?.get(1)
+            ?: error("Wiflix player key missing")
+        val mask = number("_m").toInt()
+        val keyParts = encoded.split(',').map { (it.trim().toInt() xor mask).toChar() }
+            .joinToString("").split('|', limit = 2)
+        val key = keyParts.first()
+        var hash = number("_in")
+        val multiplier = number("_mu")
+        for (c in "$token|$key|${keyParts.getOrElse(1) { "" }}") hash = (hash * multiplier + c.code) and 0x7fffffff
+        return mapOf("v" to token, "k" to key, "b" to "1", "s" to hash.toString(16).padStart(8, '0'), "t" to "1")
     }
 
     /**

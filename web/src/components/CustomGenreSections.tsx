@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ContentRow } from "@/components/ContentRow";
 import { useGenreItems } from "@/hooks/useStreamflix";
 import { toMediaItem } from "@/lib/streamflix-mapping";
@@ -66,19 +67,31 @@ function GenreRow({
   section: { label: string; genreId: string };
   onItemClick: (item: Movie | TVShow | MediaItem) => void;
 }) {
-  const { data, isFetching } = useGenreItems(provider, section.genreId);
+  const { t } = useTranslation();
+  const { data, isFetching, hasNextPage, fetchNextPage } = useGenreItems(provider, section.genreId);
 
   // skip empty genres once loaded, not before
-  if (!isFetching && (!data || data.length === 0)) return null;
+  if (!isFetching && data.length === 0 && !hasNextPage) return null;
 
   const items = (data ?? []).map((dto) => toMediaItem(dto, provider));
 
   return (
-    <ContentRow
-      title={section.label}
-      items={items}
-      isLoading={isFetching}
-      onItemClick={onItemClick}
-    />
+    <div>
+      <ContentRow
+        title={section.label}
+        items={items}
+        isLoading={isFetching && items.length === 0}
+        onItemClick={onItemClick}
+      />
+      {hasNextPage && (
+        <button
+          className="mx-4 mb-6 rounded-md border border-border px-4 py-2 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50 md:mx-12"
+          disabled={isFetching}
+          onClick={() => void fetchNextPage()}
+        >
+          {t("content.showMore")}
+        </button>
+      )}
+    </div>
   );
 }

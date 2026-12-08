@@ -1,13 +1,10 @@
 package com.streamflixreborn.streamflix.extractors
 
-import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.JsUnpacker
+import com.streamflixreborn.streamflix.utils.NetworkClient
+import org.json.JSONObject
 import org.jsoup.nodes.Document
-import retrofit2.Retrofit
-import retrofit2.http.GET
-import retrofit2.http.Headers
-import retrofit2.http.Url
 
 class LamovieExtractor : Extractor() {
 
@@ -16,9 +13,11 @@ class LamovieExtractor : Extractor() {
     override val aliasUrls = listOf("https://vimeos.net")
 
     override suspend fun extract(link: String): Video {
-        val service = Service.build(mainUrl)
+        val document = com.streamflixreborn.streamflix.utils.PlaybackPage.load(link)
+        return parseVideo(document, link)
+    }
 
-        val document = service.get(link)
+    internal fun parseVideo(document: Document, link: String): Video {
         // (.|\n)*? recurses per character in java.util.regex and blows the stack on a full page body,
         // DOT_MATCHES_ALL does the same match without the per-char group backtracking
         val packedJS = Regex("(eval\\(function\\(p,a,c,k,e,d\\).*?)</script>", RegexOption.DOT_MATCHES_ALL)
@@ -28,9 +27,11 @@ class LamovieExtractor : Extractor() {
         val unPacked = JsUnpacker(packedJS).unpack()
             ?: throw Exception("Unpacked is null")
         
-        val fileMatch = Regex("""file\s*:\s*["']([^"']+)["']""").find(unPacked)
-        val streamUrl = fileMatch?.groupValues?.get(1)
-            ?: throw Exception("No file found")
+        val grant = Regex("""XVSPlaybackGuard\.create\((\{[^<]+?\})\)""")
+            .find(document.html())?.groupValues?.get(1)?.let(::JSONObject)
+        val streamUrl = grant?.optString("url")?.takeIf { it.isNotBlank() }
+            ?: Regex("""sources\s*:\s*\[\s*\{\s*file\s*:\s*["']([^"']+)["']""").find(unPacked)?.groupValues?.get(1)
+            ?: throw Exception("No video source found")
 
         val subtitles = Regex("""file\s*:\s*["']([^"']+)["']\s*,\s*label\s*:\s*["']([^"']+)["']""").findAll(
             Regex("""tracks\s*:\s*\[(.*?)]""", RegexOption.DOT_MATCHES_ALL).find(unPacked)
@@ -45,34 +46,14 @@ class LamovieExtractor : Extractor() {
         .toList()
 
         return Video(
-            source = streamUrl ?: throw Exception("Can't retrieve source"),
+            source = streamUrl,
             subtitles = subtitles,
             headers = mapOf(
-                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
-                "Accept-Language" to "en-US,en;q=0.9"
-            )
+                "User-Agent" to NetworkClient.USER_AGENT,
+                "Referer" to link,
+                "Origin" to okhttp3.HttpUrl.Companion.run { link.toHttpUrl().let { "${it.scheme}://${it.host}" } },
+                "Accept-Language" to "en-US,en;q=0.9",
+            ) + (grant?.optString("credential")?.takeIf { it.isNotBlank() }?.let { mapOf("X-XVS-Playback" to it) } ?: emptyMap())
         )
-    }
-
-
-    private interface Service {
-
-        companion object {
-            fun build(baseUrl: String): Service {
-                val retrofit = Retrofit.Builder()
-                    .baseUrl(baseUrl)
-                    .addConverterFactory(JsoupConverterFactory.create())
-                    .build()
-
-                return retrofit.create(Service::class.java)
-            }
-        }
-
-        @GET
-        @Headers(
-            "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
-            "Accept-Language: en-US,en;q=0.9"
-        )
-        suspend fun get(@Url url: String): Document
     }
 }

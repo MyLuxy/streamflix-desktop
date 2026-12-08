@@ -46,16 +46,6 @@ export const CUSTOM_HOME_SECTIONS: Record<string, CustomSection[]> = {
     { label: "Fantascienza", genreId: "https://cb01official.uno/category/fantascienza/" },
     { label: "Animazione", genreId: "https://cb01official.uno/category/animazione/" },
   ],
-  Ridomovies: [
-    { label: "Action", genreId: "action" },
-    { label: "Comedy", genreId: "comedy" },
-    { label: "Horror", genreId: "horror" },
-    { label: "Romance", genreId: "romance" },
-    { label: "Thriller", genreId: "thriller" },
-    { label: "Sci-Fi", genreId: "sci-fi" },
-    { label: "Crime", genreId: "crime" },
-    { label: "Animation", genreId: "animation" },
-  ],
   // getGenre maps to /generos/{slug}, straight off the site's own genre menu
   Pelisplusto: [
     { label: "Acción", genreId: "generos/accion" },

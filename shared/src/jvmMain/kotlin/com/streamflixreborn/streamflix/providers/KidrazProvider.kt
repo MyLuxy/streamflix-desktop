@@ -41,7 +41,7 @@ object KidrazProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
             return cachePortalURL.ifEmpty{ field }
         }
 
-    override val defaultBaseUrl: String = "https://yakmov.com/0003909/home/yakmov"
+    override val defaultBaseUrl: String = "https://zagziv.com/65b2ee4/home/zagziv"
     override val baseUrl: String = defaultBaseUrl
         get() {
             val cacheURL = UserPreferences.getProviderCache(this, UserPreferences.PROVIDER_URL)
@@ -51,7 +51,7 @@ object KidrazProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
     override val logo: String
         get() {
             var cacheLogo = UserPreferences.getProviderCache(this,UserPreferences.PROVIDER_LOGO)
-            return cacheLogo.ifEmpty { "https://yakmov.com/favicon.png" }
+            return cacheLogo.ifEmpty { baseUrl.toHttpUrl().resolve("/favicon.png").toString() }
         }
 
     const val user_agent = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0"
@@ -362,8 +362,9 @@ object KidrazProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
                 val addressService = Service.buildAddressFetcher(url)
                 try {
                     var document = addressService.loadPage(url.encodedPath.removePrefix("/"))
-                    var link = document.selectFirst("a:contains(kidraz)")
-                    var newUrl = link?.attr("href")
+                    val link = document.selectFirst("a:contains(kidraz)")
+                    var newUrl = link?.attr("href")?.takeIf { it.isNotBlank() }
+                        ?: baseUrl.toHttpUrl().resolve("/")!!.toString()
 
                     if (!newUrl.isNullOrEmpty()) {
 
@@ -371,13 +372,18 @@ object KidrazProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
 
                         document = addressService.loadPage(newUrl)
                         // portal still lists the old domain, it just shows a "kidraz devient X" page now
-                        val movedTo = document.selectFirst("a.nom[href^=http]")?.attr("href")
-                        if (!movedTo.isNullOrEmpty()) {
+                        val visited = mutableSetOf(newUrl)
+                        for (attempt in 0 until 4) {
+                            val movedTo = document.selectFirst("a.nom[href^=http]")?.attr("href")
+                                ?.takeIf { it.isNotBlank() && it !in visited } ?: break
                             newUrl = if (movedTo.endsWith("/")) movedTo else "$movedTo/"
+                            visited.add(newUrl)
                             document = addressService.loadPage(newUrl)
                         }
                         val newPath = document.selectFirst("a#kidrazc, a[aria-label^=Entrer]")?.attr("href") ?: ""
-                        val raw = addressService.loadPageRaw(newUrl+newPath)
+                        val entryUrl = newUrl.toHttpUrl().resolve(newPath)?.toString()
+                            ?: throw IllegalStateException("Invalid Kidraz entry URL")
+                        val raw = addressService.loadPageRaw(entryUrl)
                         val homeUrl = raw.raw().request.url
                         if (raw.isSuccessful && homeUrl.encodedPath.contains("/home/")) {
                             homePath = homeUrl.encodedPath //.removePrefix("/")

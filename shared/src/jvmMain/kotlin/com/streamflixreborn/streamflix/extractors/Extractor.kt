@@ -78,6 +78,7 @@ abstract class Extractor {
             VixcloudExtractor(),
             GoodstreamExtractor(),
             LamovieExtractor(),
+            VideoappExtractor(),
             UqloadExtractor(),
             MailRuExtractor(),
             MixDropExtractor(),

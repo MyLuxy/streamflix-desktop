@@ -41,7 +41,8 @@ export interface BackendEpisode {
 }
 
 async function api<T>(path: string, revalidate = 300): Promise<T> {
-  const res = await fetch(`${BACKEND_URL}${path}`, { next: { revalidate } });
+  const availabilitySensitive = /(?:[?&])provider=AnyMovie(?:&|$)/.test(path);
+  const res = await fetch(`${BACKEND_URL}${path}`, availabilitySensitive ? { cache: "no-store" } : { next: { revalidate } });
   if (!res.ok) throw new Error(`StreamFlix backend error: ${res.status} on ${path}`);
   return res.json() as Promise<T>;
 }

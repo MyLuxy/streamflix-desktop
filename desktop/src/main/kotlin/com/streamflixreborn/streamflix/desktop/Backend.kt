@@ -120,6 +120,9 @@ data class ShowDto(
 data class CategoryDto(val name: String, val items: List<ShowDto>)
 
 @Serializable
+data class GenreResponseDto(val name: String, val items: List<ShowDto>, val nextPage: Int? = null)
+
+@Serializable
 data class ProviderDto(val name: String, val language: String, val movies: Boolean, val tvShows: Boolean, val logo: String, val iptv: Boolean = false)
 
 @Serializable
@@ -398,8 +401,10 @@ private fun handleGenre(exchange: HttpExchange) {
     val params = queryParams(exchange)
     val provider = providerByName(params["provider"]) ?: return sendJson(exchange, 404, """{"error":"unknown provider"}""")
     val id = params["id"] ?: return sendJson(exchange, 400, """{"error":"missing id"}""")
-    val genre = runBlocking { provider.getGenre(id) }
-    val dto = CategoryDto(genre.name, genre.shows.map { it.toDto(includeRecommendations = false) })
+    val page = params["page"]?.toIntOrNull() ?: 1
+    if (page < 1) return sendJson(exchange, 400, """{"error":"invalid page"}""")
+    val genre = runBlocking { provider.getGenre(id, page) }
+    val dto = GenreResponseDto(genre.name, genre.shows.map { it.toDto(includeRecommendations = false) }, genre.nextPage)
     sendJson(exchange, 200, json.encodeToString(dto))
 }
 
@@ -496,10 +501,7 @@ fun resolveVideoBlocking(provider: Provider, request: StreamRequest): Pair<Video
             }
             jobs.forEach { it.cancel() }
             val picked = requestedMatch ?: firstSuccess ?: run {
-                // not every extractor can tell "not found" apart from a network hiccup, so one confirmed sighting is enough
-                val anyNotFound = errors.any { it.second is ContentNotFoundException }
-                val failure = if (anyNotFound) ContentNotFoundException("Not available on ${provider.name}")
-                else (errors.firstOrNull()?.second ?: Exception("no server available"))
+                val failure = streamFailure(errors.map { it.second }, servers.size, provider.name)
                 // per-server breakdown beats whichever error happened to land first in the list
                 val breakdown = errors.joinToString(", ") { (server, error) -> "${server.name}: ${error.describe()}" }
                 DebugLog.error("stream", "no working server on ${provider.name}: ${errors.size}/${servers.size} failed${if (breakdown.isNotBlank()) " - $breakdown" else ""}")

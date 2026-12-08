@@ -5,11 +5,10 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Search, X, Star, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
-import { searchStreamflix } from "@/hooks/useStreamflix";
+import { useStreamflixSearch } from "@/hooks/useStreamflix";
 import { toMediaItemClient } from "@/lib/streamflix-client";
-import { getSelectedProviderClient } from "@/lib/provider";
+import { useSelectedProvider } from "@/hooks/useSelectedProvider";
 import { IMAGE_SIZES, imageUrl } from "@/lib/constants";
 import { MediaItem } from "@/lib/types";
 import { ImageWithSpinner } from "@/components/ImageWithSpinner";
@@ -28,6 +27,7 @@ export function SearchPage({ onItemClick }: SearchPageProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const provider = useSelectedProvider();
 
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [skipEntrance] = useState(() => isBackNav());
@@ -70,24 +70,11 @@ export function SearchPage({ onItemClick }: SearchPageProps) {
       .filter((it) => it.poster_path) as MediaItem[];
   }, []);
 
-  // backend doesnt paginate text search, gets everything in one go, chunking happens on render only
-  const fetchResults = useCallback(async (): Promise<MediaItem[]> => {
-    if (!hasQuery) return [];
-    const provider = getSelectedProviderClient();
-    const raw = await searchStreamflix(provider, debouncedQuery);
-    return processResults(raw.map((r) => toMediaItemClient(r, provider)));
-  }, [hasQuery, debouncedQuery, processResults]);
-
-  const { data, isLoading } = useInfiniteQuery({
-    queryKey: ["search-v3", hasQuery ? debouncedQuery : ""],
-    queryFn: fetchResults,
-    initialPageParam: 0,
-    getNextPageParam: () => undefined,
-    staleTime: 1000 * 60 * 2,
-  });
+  // Cache and cancel requests by provider as well as query; chunking happens on render only.
+  const { data, isLoading } = useStreamflixSearch(provider, debouncedQuery);
 
   const results = useMemo<MediaItem[]>(() => {
-    const all = data?.pages[0] ?? [];
+    const all = processResults((data ?? []).map((item) => toMediaItemClient(item, provider)));
     const seen = new Set<string>();
     return all.filter((it) => {
       const k = `${it.media_type}-${it.id}`;
@@ -95,7 +82,7 @@ export function SearchPage({ onItemClick }: SearchPageProps) {
       seen.add(k);
       return true;
     });
-  }, [data]);
+  }, [data, provider, processResults]);
 
   // catches the 300ms debounce gap so the spinner shows right away, not just after the fetch starts
   const isPending = query.trim().length >= 2 && query !== debouncedQuery;
@@ -106,7 +93,7 @@ export function SearchPage({ onItemClick }: SearchPageProps) {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [debouncedQuery]);
+  }, [provider, debouncedQuery]);
   const visibleResults = results.slice(0, visibleCount);
   const hasMoreToReveal = visibleCount < results.length;
 

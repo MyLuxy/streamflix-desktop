@@ -44,8 +44,8 @@ object LaCartoonsProvider : Provider {
     private val service = retrofit.create(Service::class.java)
 
     private fun getOkHttpClient(): OkHttpClient {
-        val appCache = Cache(File("cacheDir", "okhttpcache"), 10 * 1024 * 1024)
-        val builder = OkHttpClient.Builder()
+        val appCache = Cache(File(System.getProperty("user.home"), ".streamflix/cache/lacartoons"), 10 * 1024 * 1024)
+        val builder = com.streamflixreborn.streamflix.utils.NetworkClient.default.newBuilder()
             .cache(appCache)
             .readTimeout(30, TimeUnit.SECONDS)
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -249,27 +249,18 @@ object LaCartoonsProvider : Provider {
     override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> {
         val url = if (id.startsWith("http")) id else "$baseUrl$id"
         val doc = service.getPage(url)
-        val iframe = doc.selectFirst("iframe[src]")?.attr("src").orEmpty()
-        val finalUrl = if (iframe.startsWith("http")) iframe else "$iframe"
-        return listOfNotNull(
-            if (finalUrl.isNotBlank()) {
-                try {
-                    val serverName = finalUrl.toHttpUrl().host
-                        .replaceFirst("www.", "")
-                        .substringBefore(".")
-                        .replaceFirstChar { char -> if (char.isLowerCase()) char.titlecase() else char.toString() }
-                    
-                    Video.Server(
-                        id = finalUrl,
-                        name = serverName,
-                        src = finalUrl
-                    )
-                } catch (e: Exception) {
-                    null
-                }
-            } else null
-        )
+        return parseServers(doc, url)
     }
+
+    internal fun parseServers(doc: Document, pageUrl: String): List<Video.Server> =
+        doc.select("iframe[src]").mapNotNull { iframe ->
+            val raw = iframe.attr("src").trim().takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val finalUrl = pageUrl.toHttpUrl().resolve(raw)?.toString() ?: return@mapNotNull null
+            val serverName = finalUrl.toHttpUrl().host
+                .removePrefix("www.").substringBefore(".")
+                .replaceFirstChar { it.titlecase() }
+            Video.Server(id = finalUrl, name = serverName, src = finalUrl)
+        }.distinctBy { it.src }
 
     override suspend fun getVideo(server: Video.Server): Video {
         return Extractor.extract(server.src, server)

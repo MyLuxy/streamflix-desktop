@@ -2,16 +2,6 @@ package com.streamflixreborn.streamflix.providers
 
 import com.streamflixreborn.streamflix.models.ListItem
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
-import com.streamflixreborn.streamflix.extractors.Extractor
-import com.streamflixreborn.streamflix.extractors.MoviesapiExtractor
-import com.streamflixreborn.streamflix.extractors.PrimeSrcExtractor
-import com.streamflixreborn.streamflix.extractors.TwoEmbedExtractor
-import com.streamflixreborn.streamflix.extractors.VidLinkExtractor
-import com.streamflixreborn.streamflix.extractors.VidflixExtractor
-import com.streamflixreborn.streamflix.extractors.VidrockExtractor
-import com.streamflixreborn.streamflix.extractors.VidsrcNetExtractor
-import com.streamflixreborn.streamflix.extractors.VidsrcRuExtractor
-import com.streamflixreborn.streamflix.extractors.VidzeeExtractor
 import com.streamflixreborn.streamflix.extractors.VixSrcExtractor
 import com.streamflixreborn.streamflix.models.Category
 import com.streamflixreborn.streamflix.models.Episode
@@ -25,6 +15,21 @@ import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.DnsResolver
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
+import com.streamflixreborn.streamflix.utils.PlaybackProbe
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Collections
 import okhttp3.OkHttpClient
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -73,6 +78,102 @@ object AnyMovieProvider : Provider {
     private interface AnyMovieService {
         @GET
         suspend fun getPage(@Url url: String): Document
+    }
+
+    private val requestGate = Mutex()
+    private var lastRequestAt: Long? = null
+    private suspend fun sitePage(url: String): Document {
+        requestGate.withLock {
+            lastRequestAt?.let { last ->
+                val wait = 400L - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - last)
+                if (wait > 0) delay(wait)
+            }
+            lastRequestAt = System.nanoTime()
+        }
+        return service.getPage(url)
+    }
+
+    private data class CachedPage(val fetchedAt: Long, val document: Document)
+    private val pageLoads = Semaphore(6)
+    private val detailPages = Collections.synchronizedMap(object : LinkedHashMap<String, CachedPage>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedPage>?) = size > 1000
+    })
+    private suspend fun detailPage(url: String): Document = pageLoads.withPermit {
+        detailPages[url]?.takeIf { System.nanoTime() - it.fetchedAt < TimeUnit.HOURS.toNanos(1) }?.document
+            ?: sitePage(url).also { detailPages[url] = CachedPage(System.nanoTime(), it) }
+    }
+    private val catalogClient = client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+    private val availableMovies = AvailableMovieCatalog {
+        withContext(Dispatchers.IO) {
+            catalogClient.newCall(Request.Builder().url("https://vixsrc.to/api/list/movie").build()).execute().use { r ->
+                check(r.isSuccessful) { "Could not check the movie catalog (HTTP ${r.code})" }
+                val data = JSONArray(r.body?.string().orEmpty())
+                (0 until data.length()).mapNotNull { data.optJSONObject(it)?.optString("tmdb_id")?.takeIf { id -> id.toLongOrNull() != null } }.toSet()
+            }
+        }
+    }
+
+    private val availableSeries = AvailableMovieCatalog {
+        withContext(Dispatchers.IO) {
+            catalogClient.newCall(Request.Builder().url("https://vixsrc.to/api/list/tv").build()).execute().use { r ->
+                check(r.isSuccessful) { "Could not check the series catalog (HTTP ${r.code})" }
+                val data = JSONArray(r.body?.string().orEmpty())
+                (0 until data.length()).mapNotNull { data.optJSONObject(it)?.optString("tmdb_id")?.takeIf { id -> id.toLongOrNull() != null } }.toSet()
+            }
+        }
+    }
+    private val playbackChecks = VerifiedPlaybackCache()
+    private val playbackProbe = PlaybackProbe()
+
+    private suspend fun confirmed(path: String): Boolean = playbackChecks.check(path) {
+        withTimeoutOrNull(20_000L) {
+            val video = VixSrcExtractor(language = language).extract("https://vixsrc.to/api/$path")
+            playbackProbe.playable(video)
+        } ?: false
+    }
+
+    internal fun firstEpisodePath(document: Document): String? = document.select("a.cf-episode-item[href]")
+        .mapNotNull { Regex("""/season/(\d+)/episode/(\d+)""").find(it.attr("href"))?.let { match ->
+            match.groupValues[1].toInt() to match.groupValues[2].toInt()
+        } }.distinct().sortedWith(compareBy<Pair<Int, Int>> { if (it.first == 0) Int.MAX_VALUE else it.first }.thenBy { it.second })
+        .firstOrNull()?.let { "${it.first}/${it.second}" }
+
+    // Both films and series must pass the source inventory AND a real media probe.
+    // In particular, unfiltered TV rows must not reintroduce unavailable titles into the home.
+    private suspend fun available(items: List<ListItem>, verifiedOnly: Boolean = false): List<ListItem> = coroutineScope {
+        val movies = async { if (items.any { it is Movie }) availableMovies.ids() else emptySet() }
+        val series = async { if (items.any { it is TvShow }) availableSeries.ids() else emptySet() }
+        val movieIds = movies.await()
+        val seriesIds = series.await()
+        filterListedItems(items, movieIds, seriesIds, document = { item ->
+            val kind = if (item is Movie) "movie" else "tv"
+            val url = "$baseUrl/$kind/${item.id}"
+            if (verifiedOnly) detailPages[url]?.document else try { detailPage(url) } catch (e: retrofit2.HttpException) {
+                if (e.code() == 404) null else throw e
+            }
+        }, verify = { if (verifiedOnly) playbackChecks.knownAvailable(it) else confirmed(it) })
+    }
+
+    internal suspend fun filterListedItems(
+        items: List<ListItem>, movieIds: Set<String>, seriesIds: Set<String>,
+        document: suspend (Show) -> Document?, verify: suspend (String) -> Boolean,
+    ): List<ListItem> = coroutineScope {
+        items.distinctBy { if (it is Show) "${it is Movie}/${it.id}" else it }.map { item -> async {
+            if (item !is Show) return@async item
+            val page = document(item) ?: return@async null
+            val tmdb = extractTmdbId(page) ?: return@async null
+            if (tmdb !in (if (item is Movie) movieIds else seriesIds)) return@async null
+            val path = if (item is Movie) "movie/$tmdb" else {
+                val episode = firstEpisodePath(page) ?: return@async null
+                "tv/$tmdb/$episode"
+            }
+            if (!verify(path)) return@async null
+            val detail = parseDetail(page)
+            when (item) {
+                is Movie -> item.copy(overview = detail.overview, banner = detail.banner)
+                is TvShow -> item.copy(overview = detail.overview, banner = detail.banner)
+            }
+        } }.awaitAll().filterNotNull()
     }
 
     private fun getAbsoluteUrl(url: String?): String? {
@@ -124,20 +225,32 @@ object AnyMovieProvider : Provider {
         }
         if (page > 1) return emptyList()
 
-        val document = service.getPage("$baseUrl/search?q=${URLEncoder.encode(query, "UTF-8")}")
-        return parseCards(document)
+        val document = sitePage("$baseUrl/search?q=${URLEncoder.encode(query, "UTF-8")}")
+        return available(parseCards(document))
     }
 
     override suspend fun getMovies(page: Int): List<Movie> =
-        parseCards(service.getPage("$baseUrl/movies?page=$page")).filterIsInstance<Movie>()
+        available(parseCards(sitePage("$baseUrl/movies?sort=popular&page=$page"))).filterIsInstance<Movie>()
 
     override suspend fun getTvShows(page: Int): List<TvShow> =
-        parseCards(service.getPage("$baseUrl/tv-shows?page=$page")).filterIsInstance<TvShow>()
+        available(parseCards(sitePage("$baseUrl/tv-shows?sort=popular&page=$page"))).filterIsInstance<TvShow>()
 
     override suspend fun getGenre(id: String, page: Int): Genre {
-        val document = service.getPage("$baseUrl/category/$id?page=$page")
+        val document = sitePage("$baseUrl/category/$id?sort=popular&page=$page")
         val name = GENRES.find { it.first == id }?.second ?: document.selectFirst(".cf-page-title")?.text()?.trim() ?: id
-        return Genre(id = id, name = name, shows = parseCards(document).filterIsInstance<Show>())
+        return Genre(id = id, name = name, shows = available(parseCards(document)).filterIsInstance<Show>(),
+            nextPage = nextGenrePage(document, page))
+    }
+
+    // Follow source pagination even when every title on the current page was filtered out.
+    internal fun nextGenrePage(document: Document, page: Int): Int? {
+        val next = page + 1
+        return next.takeIf {
+            document.select("a.cf-page-btn[href], a[rel=next][href]").any { link ->
+                baseUrl.toHttpUrlOrNull()?.resolve(link.attr("href"))
+                    ?.queryParameter("page")?.toIntOrNull() == next
+            }
+        }
     }
 
     private data class DetailInfo(
@@ -174,28 +287,28 @@ object AnyMovieProvider : Provider {
     }
 
     override suspend fun getMovie(id: String): Movie {
-        val info = parseDetail(service.getPage("$baseUrl/movie/$id"))
+        val info = parseDetail(detailPage("$baseUrl/movie/$id"))
         return Movie(
             id = id, title = info.title, overview = info.overview,
             poster = info.poster, banner = info.banner,
             released = info.released, runtime = info.runtime,
-            genres = info.genres, cast = info.cast, recommendations = info.recommendations,
+            genres = info.genres, cast = info.cast, recommendations = available(info.recommendations, verifiedOnly = true).filterIsInstance<Show>(),
         )
     }
 
     override suspend fun getTvShow(id: String): TvShow {
-        val document = service.getPage("$baseUrl/tv/$id")
+        val document = detailPage("$baseUrl/tv/$id")
         val info = parseDetail(document)
 
         val seasonNumbers = document.select("a.cf-episode-item").mapNotNull {
             Regex("""/season/(\d+)/episode/\d+""").find(it.attr("href"))?.groupValues?.get(1)?.toIntOrNull()
-        }.distinct().sorted()
+        }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it }
 
         return TvShow(
             id = id, title = info.title, overview = info.overview,
             poster = info.poster, banner = info.banner,
             released = info.released, runtime = info.runtime,
-            genres = info.genres, cast = info.cast, recommendations = info.recommendations,
+            genres = info.genres, cast = info.cast, recommendations = available(info.recommendations, verifiedOnly = true).filterIsInstance<Show>(),
             seasons = seasonNumbers.map { Season(id = "$id/$it", number = it, title = "Season $it") },
         )
     }
@@ -204,7 +317,7 @@ object AnyMovieProvider : Provider {
         val showId = seasonId.substringBeforeLast("/")
         val seasonNumber = seasonId.substringAfterLast("/").toIntOrNull() ?: return emptyList()
 
-        val document = service.getPage("$baseUrl/tv/$showId")
+        val document = detailPage("$baseUrl/tv/$showId")
         return document.select("a.cf-episode-item").mapNotNull { a ->
             val match = Regex("""/season/(\d+)/episode/(\d+)""").find(a.attr("href")) ?: return@mapNotNull null
             val (season, episode) = match.groupValues[1].toInt() to match.groupValues[2].toInt()
@@ -217,32 +330,40 @@ object AnyMovieProvider : Provider {
                 released = a.selectFirst(".cf-ep-meta-pill")?.text()?.trim(),
                 poster = getAbsoluteUrl(a.selectFirst(".cf-ep-thumb img")?.attr("src")),
             )
-        }
+        }.sortedBy { it.number }
     }
 
     override suspend fun getPeople(id: String, page: Int): People {
         if (page > 1) return People(id, "")
 
-        val document = service.getPage("$baseUrl/actor/$id")
+        val document = sitePage("$baseUrl/actor/$id")
         return People(
             id = id,
             name = document.selectFirst(".cf-actor-name")?.text()?.trim() ?: "",
             image = getAbsoluteUrl(document.selectFirst(".cf-actor-photo img")?.attr("src")),
-            filmography = parseCards(document).filterIsInstance<Show>(),
+            filmography = available(parseCards(document)).filterIsInstance<Show>(),
         )
     }
 
     // its own player just proxies a vidsrc-clone by tmdb id, skip it and hit those servers directly
-    private fun extractTmdbId(document: Document): String? {
-        val dataSrc = document.selectFirst("iframe[data-src]")?.attr("data-src") ?: return null
-        return dataSrc.trim('/').split("/").getOrNull(2)
+    internal fun extractTmdbId(document: Document): String? {
+        val fromPlayer = document.select("iframe[data-src], iframe[src]").firstNotNullOfOrNull { frame ->
+            val source = frame.attr("data-src").ifBlank { frame.attr("src") }
+            Regex("""/embed/(?:movie|tv)/(\d+)(?:[/?#]|$)""").find(source)?.groupValues?.get(1)
+        }
+        if (fromPlayer != null) return fromPlayer
+        // Series detail pages have no player; their JSON-LD carries the canonical TMDB ID.
+        return document.select("script[type=application/ld+json]").firstNotNullOfOrNull { script ->
+            Regex("""https?://(?:www\.)?themoviedb\.org/(?:movie|tv)/(\d+)(?:["/#?]|$)""")
+                .find(script.data().replace("\\/", "/"))?.groupValues?.get(1)
+        }
     }
 
     override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> {
         val tmdbId = when (videoType) {
-            is Video.Type.Movie -> extractTmdbId(service.getPage("$baseUrl/movie/$id"))
+            is Video.Type.Movie -> extractTmdbId(detailPage("$baseUrl/movie/$id"))
             is Video.Type.Episode -> extractTmdbId(
-                service.getPage("$baseUrl/tv/${videoType.tvShow.id}/season/${videoType.season.number}/episode/${videoType.number}")
+                detailPage("$baseUrl/tv/${videoType.tvShow.id}")
             )
         } ?: return emptyList()
 
@@ -251,25 +372,21 @@ object AnyMovieProvider : Provider {
             is Video.Type.Episode -> videoType.copy(tvShow = videoType.tvShow.copy(id = tmdbId))
         }
 
-        val servers = mutableListOf(
-            VixSrcExtractor().server(tmdbVideoType),
-            TwoEmbedExtractor().server(tmdbVideoType),
-            VidsrcNetExtractor().server(tmdbVideoType),
-            VidLinkExtractor().server(tmdbVideoType),
-            VidsrcRuExtractor().server(tmdbVideoType),
-            VidflixExtractor().server(tmdbVideoType),
-        )
-        if (tmdbVideoType is Video.Type.Movie) {
-            servers.add(2, MoviesapiExtractor().server(tmdbVideoType))
-        }
-        servers.addAll(VidrockExtractor().servers(tmdbVideoType))
-        servers.addAll(VidzeeExtractor().servers(tmdbVideoType))
-        servers.addAll(PrimeSrcExtractor().servers(tmdbVideoType))
-
-        return servers
+        // Listing availability and playback must use the same verified source. Adding guessed
+        // mirrors here caused timeouts and could not make absent titles available in the catalog.
+        return listOf(VixSrcExtractor(language = language).server(tmdbVideoType))
     }
 
-    override suspend fun getVideo(server: Video.Server): Video = Extractor.extract(server.src, server)
+    override suspend fun getVideo(server: Video.Server): Video {
+        try {
+            val video = VixSrcExtractor(language = language).extract(server.src)
+            check(playbackProbe.playable(video)) { "Source is no longer playable" }
+            return video
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            playbackChecks.unavailable(server.src.substringAfter("/api/").substringBefore('?'))
+            throw e
+        }
+    }
 
     private fun String.toMinutesOrNull(): Int? {
         val match = Regex("""(\d+)h\s*(\d+)m|(\d+)\s*min""").find(this) ?: return null

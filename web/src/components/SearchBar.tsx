@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Input } from "@/components/ui/input";
 import { useStreamflixSearch } from "@/hooks/useStreamflix";
 import { toMediaItemClient } from "@/lib/streamflix-client";
-import { getSelectedProviderClient } from "@/lib/provider";
+import { useSelectedProvider } from "@/hooks/useSelectedProvider";
 import { IMAGE_SIZES, imageUrl } from "@/lib/constants";
 import { MediaItem } from "@/lib/types";
 
@@ -18,7 +18,7 @@ export function SearchBar({ onResultClick }: SearchBarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const provider = getSelectedProviderClient();
+  const provider = useSelectedProvider();
   const { data: rawResults, isLoading } = useStreamflixSearch(provider, query, isOpen);
   const results = rawResults?.map((r) => toMediaItemClient(r, provider));
 

@@ -18,6 +18,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Document
 import retrofit2.HttpException
 import retrofit2.Retrofit
@@ -743,17 +744,30 @@ object FrenchStreamProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
     }
 
     override suspend fun getVideo(server: Video.Server): Video {
-        val finalUrl = if (server.src.contains("kokoflix.lol", ignoreCase = true) || server.src.contains("kakaflix.lol", ignoreCase = true) || server.src.contains("newPlayer.php", ignoreCase = true)) {
-            val response = service.getRedirectLink(server.src, baseUrl)
+        val source = unwrapProtectedUrl(server.src)
+        val finalUrl = if (source.contains("kokoflix.lol", ignoreCase = true) || source.contains("kakaflix.lol", ignoreCase = true) || source.contains("newPlayer.php", ignoreCase = true)) {
+            val response = service.getRedirectLink(source, baseUrl)
                 .let { response -> response.raw() as okhttp3.Response }
             response.request.url.toString()
         } else {
-            server.src
+            source
         }
 
         val video = Extractor.extract(finalUrl)
 
         return video
+    }
+
+    // The signed wrapper contains a base64url envelope: url:<base64 URL>|host|expiry|signature.
+    internal fun unwrapProtectedUrl(source: String): String {
+        val uri = source.toHttpUrlOrNull() ?: return source
+        if (uri.host != "fsprotect.link") return source
+        return runCatching {
+            val envelope = String(java.util.Base64.getUrlDecoder().decode(uri.queryParameter("t") ?: return source))
+            val encoded = envelope.substringBefore('|').removePrefix("url:")
+            String(java.util.Base64.getDecoder().decode(encoded)).takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                ?: source
+        }.getOrDefault(source)
     }
 
     /**

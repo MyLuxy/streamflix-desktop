@@ -46,11 +46,13 @@ function getNextEpisode(
   seasons: Season[],
   currentSeason: number,
   currentEpisode: number,
-  currentSeasonEpisodeCount: number | null
+  currentSeasonEpisodeCount: number | null,
+  allowNextSeason = true,
 ): { season: number; episode: number } | null {
   if (currentSeasonEpisodeCount !== null && currentEpisode < currentSeasonEpisodeCount) {
     return { season: currentSeason, episode: currentEpisode + 1 };
   }
+  if (!allowNextSeason) return null;
   const valid = seasons.filter((s) => s.season_number >= 0).sort((a, b) => a.season_number - b.season_number);
   const idx = valid.findIndex((s) => s.season_number === currentSeason);
   if (idx === -1) return null;
@@ -117,7 +119,7 @@ export function DetailView({ data, mediaType, provider, realId, recommendations 
   );
   const nextEpisode =
     mediaType === "tv"
-      ? getNextEpisode(seasons, startSeason, startEpisode, currentSeasonEpisodes?.length ?? null)
+      ? getNextEpisode(seasons, startSeason, startEpisode, currentSeasonEpisodes?.length ?? null, provider !== "AnimeUnity")
       : null;
 
   // back from player returns to the info page, otherwise normal browser history

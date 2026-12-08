@@ -76,7 +76,6 @@ interface Provider {
             AnimeToastProvider to ProviderSupport(movies = false, tvShows = true),
             MkissaProvider to ProviderSupport(movies = true, tvShows = true),
             AniWorldProvider to ProviderSupport(movies = false, tvShows = true),
-            RidomoviesProvider to ProviderSupport(movies = true, tvShows = true),
             AnikotoProvider to ProviderSupport(movies = true, tvShows = true),
             WiflixProvider to ProviderSupport(movies = true, tvShows = true),
             MStreamProvider to ProviderSupport(movies = true, tvShows = true),

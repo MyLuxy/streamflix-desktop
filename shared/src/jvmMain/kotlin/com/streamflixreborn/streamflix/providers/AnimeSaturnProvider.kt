@@ -16,6 +16,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import org.json.JSONObject
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
 import org.jsoup.Jsoup
@@ -210,21 +214,57 @@ object AnimeSaturnProvider : Provider {
         return Episode(id = link.attr("href"), number = number, title = title)
     }
 
-    private suspend fun roGetEpisodes(seasonId: String): List<Episode> = coroutineScope {
+    private data class EpisodeListing(val episodes: List<Episode>, val complete: Boolean)
+
+    internal fun episodeNonce(document: Document): String =
+        Regex("""\b(?:var|let|const)\s+nonce\s*=\s*['"]([^'"]+)['"]""")
+            .find(document.html())?.groupValues?.get(1).orEmpty()
+
+    internal fun parseEpisodeChunk(body: String): String? = runCatching {
+        val response = JSONObject(body)
+        if (response.optBoolean("success")) response.optJSONObject("data")?.optString("html")?.takeIf { it.isNotBlank() }
+        else null
+    }.getOrNull()
+
+    private fun coveredEpisodes(episodes: List<Episode>): Set<Int> = episodes.flatMap { episode ->
+        val end = Regex("""(?i)(?:episodio|episode|ep\.?)\s*${episode.number}\s*[-–]\s*(\d+)""")
+            .find(episode.title.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+            ?.takeIf { it in episode.number..episode.number + 100 } ?: episode.number
+        (episode.number..end).toList()
+    }.toSet()
+
+    internal fun hasEpisodeGaps(episodes: List<Episode>): Boolean {
+        val covered = coveredEpisodes(episodes)
+        val last = covered.maxOrNull() ?: return true
+        return (1..last).any { it !in covered }
+    }
+
+    internal fun preferCompleteEpisodes(current: List<Episode>, candidate: List<Episode>): List<Episode> {
+        val existing = coveredEpisodes(current)
+        val replacement = coveredEpisodes(candidate)
+        return if (replacement.size > existing.size && replacement.containsAll(existing)) candidate else current
+    }
+
+    private suspend fun roGetEpisodes(seasonId: String): EpisodeListing = coroutineScope {
         val document = service.getAnime(seasonId)
         val episodes = mutableListOf<Episode>()
 
-        episodes += document.select(".eplister .ep-page[data-eppage=0] li").mapNotNull { parseEpisodeItem(it) }
+        episodes += document.select(".eplister li").mapNotNull { parseEpisodeItem(it) }
 
         val episodesBox = document.selectFirst("#episodes.epcheck")
         val seriesId = episodesBox?.attr("data-series")?.takeIf { it.isNotEmpty() }
         val totalPages = episodesBox?.attr("data-pages")?.toIntOrNull() ?: 1
-        val nonce = document.toString().substringAfter("var nonce", "").substringAfter("'", "").substringBefore("'", "")
+        val nonce = episodeNonce(document)
+        var allLoaded = totalPages <= 1
 
         if (seriesId != null && nonce.isNotEmpty() && totalPages > 1) {
-            val chunks = (1 until totalPages).map { chunkPage ->
-                async { loadChunkWithRetry(nonce, seriesId, chunkPage) }
+            val chunkLoads = Semaphore(4)
+            val chunks = (1 until totalPages).filter { page ->
+                document.select(".ep-page[data-eppage=$page] li").isEmpty()
+            }.map { chunkPage ->
+                async { chunkLoads.withPermit { loadChunkWithRetry(nonce, seriesId, chunkPage) } }
             }.awaitAll()
+            allLoaded = chunks.all { it != null }
             chunks.forEach { html ->
                 if (html != null) {
                     episodes += Jsoup.parseBodyFragment(html).select("li").mapNotNull { parseEpisodeItem(it) }
@@ -232,7 +272,11 @@ object AnimeSaturnProvider : Provider {
             }
         }
 
-        episodes.sortedBy { it.number }
+        val sorted = episodes.distinctBy { it.id }.sortedBy { it.number }
+        val expected = infoValue(document, "Episodi")?.toIntOrNull()
+        val finished = infoValue(document, "Stato").equals("Completed", ignoreCase = true)
+        EpisodeListing(sorted, allLoaded && !hasEpisodeGaps(sorted) &&
+            !(finished && expected != null && (coveredEpisodes(sorted).maxOrNull() ?: 0) < expected))
     }
 
     // the chunk endpoint answers "busy, retry" under load, same as the site's own player js does
@@ -240,10 +284,9 @@ object AnimeSaturnProvider : Provider {
         repeat(3) { attempt ->
             try {
                 val body = service.loadEpisodeChunk(nonce = nonce, series = series, page = page).string()
-                val html = body.substringAfter("\"html\":\"", "").substringBeforeLast("\"}}")
-                if (html.isNotEmpty()) {
-                    return html.replace("\\/", "/").replace("\\\"", "\"")
-                }
+                parseEpisodeChunk(body)?.let { return it }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // fall through to retry
             }
@@ -519,9 +562,14 @@ object AnimeSaturnProvider : Provider {
     }
 
     override suspend fun getEpisodesBySeason(seasonId: String): List<Episode> {
-        runCatching { roGetEpisodes(seasonId) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
-        runCatching { netGetEpisodes(seasonId) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
-        return withTier3Fallback(emptyList(), { it.isEmpty() }) { domain -> netGetEpisodes(seasonId, domain) }
+        val primary = try { roGetEpisodes(seasonId) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        if (primary?.complete == true) return primary.episodes
+        var best = primary?.episodes.orEmpty()
+        val alternative = try { netGetEpisodes(seasonId) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        best = preferCompleteEpisodes(best, alternative)
+        if (best === alternative && best.isNotEmpty() && !hasEpisodeGaps(best)) return best
+        val discovered = withTier3Fallback(emptyList(), { it.isEmpty() }) { domain -> netGetEpisodes(seasonId, domain) }
+        return preferCompleteEpisodes(best, discovered)
     }
 
     override suspend fun getServers(id: String, videoType: Video.Type): List<Video.Server> {

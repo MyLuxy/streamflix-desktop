@@ -1,15 +1,8 @@
 package com.streamflixreborn.streamflix.extractors
 
-import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
 import com.streamflixreborn.streamflix.models.Video
-import org.jsoup.nodes.Document
-import retrofit2.Retrofit
-import retrofit2.http.GET
-import retrofit2.http.Url
-import com.streamflixreborn.streamflix.utils.DnsResolver
 import com.streamflixreborn.streamflix.utils.UserPreferences
 import com.streamflixreborn.streamflix.utils.Base64
-import okhttp3.OkHttpClient
 import java.net.URL
 
 class VidzyExtractor : Extractor() {
@@ -53,9 +46,7 @@ class VidzyExtractor : Extractor() {
     }
 
     override suspend fun extract(link: String): Video {
-        val service = Service.build(mainUrl)
-
-        val document = service.get(link)
+        val document = com.streamflixreborn.streamflix.utils.PlaybackPage.load(link, UserPreferences.currentProvider?.baseUrl)
         val html = document.html()
 
         val encoded = Regex("""\}\)\("([A-Za-z0-9+/=]+)"\)""").find(html)?.groupValues?.get(1)
@@ -73,35 +64,4 @@ class VidzyExtractor : Extractor() {
         )
     }
 
-    private interface Service {
-        companion object {
-            private const val DEFAULT_USER_AGENT =
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
-
-            val client = OkHttpClient.Builder()
-                .dns(DnsResolver.doh)
-                .addInterceptor { chain ->
-                    val request = chain.request().newBuilder()
-                        .header("User-Agent", DEFAULT_USER_AGENT)
-                        .apply {
-                            UserPreferences.currentProvider?.baseUrl?.let { header("Referer", it) }
-                        }
-                        .build()
-                    chain.proceed(request)
-                }
-                .build()
-            fun build(baseUrl: String): Service {
-                val retrofit = Retrofit.Builder()
-                    .baseUrl(baseUrl)
-                    .client(client)
-                    .addConverterFactory(JsoupConverterFactory.create())
-                    .build()
-
-                return retrofit.create(Service::class.java)
-            }
-        }
-
-        @GET
-        suspend fun get(@Url url: String): Document
-    }
 }

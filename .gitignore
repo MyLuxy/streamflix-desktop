@@ -4,6 +4,7 @@
 .idea
 .DS_Store
 /build
+__pycache__/
 /captures
 .externalNativeBuild
 .cxx
