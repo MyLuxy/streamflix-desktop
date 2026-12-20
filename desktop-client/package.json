@@ -77,6 +77,9 @@
       ],
       "icon": "assets/icon.png",
       "artifactName": "${productName}-${version}-Linux.${ext}"
+    },
+    "deb": {
+      "afterInstall": "assets/deb-after-install.tpl"
     }
   }
 }
