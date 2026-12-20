@@ -15,7 +15,7 @@ class LuluVdoExtractor : Extractor() {
 
     override val name = "LuluVdo"
     override val mainUrl = "https://luluvdo.com/"
-    override val aliasUrls = listOf("https://luluvdoo.com", "https://luluvid.com", "https://lulust.com", "https://luluvido.com")
+    override val aliasUrls = listOf("https://luluvdoo.com", "https://luluvid.com", "https://lulust.com", "https://luluvido.com", "https://luplaylu.com", "https://lplaygo.com", "https://lulustream.com")
     override suspend fun extract(link: String): Video {
         val service = Service.build(mainUrl)
 

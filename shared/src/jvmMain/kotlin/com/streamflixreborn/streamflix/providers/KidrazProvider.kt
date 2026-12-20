@@ -81,115 +81,39 @@ object KidrazProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
         val hd: Boolean? = null
     )
 
-    override suspend fun getHome(): List<Category> = coroutineScope {
+    override suspend fun getHome(): List<Category> {
         initializeService()
-        val doc = service.loadPage(homePath)
-
-        // 1. Sections
-        val categories = mutableListOf<Category>()
-
-        // 2. Dynamic Section Discovery via content-row identification
-        val carousels = doc.select(".trend-row, .showcase, .film-grid, .newfilms-wrap, .newfilms-section")
-        
-        carousels.forEach { rowContainer ->
-            // 1. Find items: inside or nearby
-            var items = rowContainer.select(".showcase-card, .film-card, .trend-card, a.trend-card")
-            if (items.isEmpty()) {
-                rowContainer.nextElementSibling()?.let { nextSib ->
-                    items = nextSib.select(".showcase-card, .film-card, .trend-card, a.trend-card")
-                }
-            }
-            if (items.isEmpty()) return@forEach
-
-            var titleText = ""
-            rowContainer.selectFirst(".trend-vignette, .vignette")?.let { vignette ->
-                val vTitle = vignette.selectFirst(".trend-vignette-title, .vignette-title")
-                val vCount = vignette.selectFirst(".trend-vignette-count, .vignette-count")
-                if (vTitle != null) {
-                    titleText = vTitle.text().trim()
-                    if (vCount != null) {
-                        titleText += " " + vCount.text().trim()
-                    }
-                }
-            }
-
-            if (titleText.isEmpty()) {
-                var curr: org.jsoup.nodes.Element? = rowContainer
-                while (curr != null && titleText.isEmpty()) {
-                    var prev = curr.previousElementSibling()
-                    while (prev != null) {
-                        val hEl = prev.selectFirst("h2, h3, h4") ?: if (prev.tagName() in listOf("h2", "h3", "h4")) prev else null
-                        if (hEl != null) {
-                            titleText = hEl.text().trim()
-                            break
-                        }
-                        val tEl = prev.selectFirst(".section-header, .title, .newfilms-header")
-                        if (tEl != null) {
-                            titleText = tEl.text().trim()
-                            break
-                        }
-                        prev = prev.previousElementSibling()
-                    }
-                    if (titleText.isNotEmpty()) break
-                    curr = curr.parent()
-                    if (curr == null || curr.tagName().equals("body", true)) break
-                }
-            }
-
-            if (titleText.isEmpty()) return@forEach
-
-            var cleanKey = titleText
-                .replace(Regex("""(?i)\s*\+\d+$"""), "")
-                .replace(Regex("""(?i)tout voir|voir tout"""), "")
-                .trim()
-
-
-            val categoryTitle = if (cleanKey.isNotEmpty()) cleanKey else null
-            if (categoryTitle == null) return@forEach
-
-            if (categories.none { it.name.equals(categoryTitle, true) }) {
-                val movies = items.mapNotNull { item ->
-                    val a = if (item.tagName() == "a") item else item.selectFirst("a")
-                    val img = item.selectFirst("img") ?: return@mapNotNull null
-                    val rawTitle = (item.selectFirst(".showcase-card-title, .film-card-title, .trend-card-title")?.text()?.trim() 
-                        ?: img.attr("alt")?.trim() 
-                        ?: "Unknown").toString()
-                    
-                    val titleMatch = Regex("""^(.*?)\s*\((\d{4})\)\s*$""").find(rawTitle)
-                    val name = titleMatch?.groupValues?.getOrNull(1)?.trim() ?: rawTitle.replace(Regex("""\(\d{4}\)"""), "").trim()
-                    val year = titleMatch?.groupValues?.getOrNull(2) ?: Regex("""(\d{4})""").find(rawTitle)?.groupValues?.getOrNull(1)
-                    
-                    Movie(
-                        id = a?.attr("href") ?: "",
-                        title = name,
-                        released = year,
-                        poster = img.attr("src")?.replace("/original/", "/w300/")
-                    )
-                }.distinctBy { it.id }
-                
-                if (movies.isNotEmpty()) {
-                    categories.add(Category(categoryTitle, movies))
-                }
-            }
-        }
-
-        categories
+        return parseHome(service.loadPage(homePath))
     }
+
+    internal fun parseHome(doc: Document): List<Category> = doc.select("section.rg").mapNotNull { section ->
+        val title = section.selectFirst("h3.rg__titre")?.text()?.replace(Regex("""(?i)tout voir|voir tout"""), "")?.trim()
+        if (title.isNullOrEmpty()) return@mapNotNull null
+        val movies = section.select("div.c, div.tp").mapNotNull { card ->
+            val link = card.selectFirst("a.c__titre") ?: return@mapNotNull null
+            Movie(
+                id = link.attr("href"),
+                title = link.text().trim(),
+                released = card.selectFirst(".note span")?.text()?.trim(),
+                poster = card.selectFirst("img")?.attr("src")?.replace("/original/", "/w300/"),
+            )
+        }.distinctBy { it.id }
+        if (movies.isEmpty()) null else Category(title, movies)
+    }.distinctBy { it.name.lowercase() }
+
     override suspend fun search(query: String, page: Int): List<ListItem> = coroutineScope {
         initializeService()
 
         if (query.isEmpty()) {
             val doc = service.loadPage(homePath)
-            val genres = doc.select(".navbar-dropdown-grid a.navbar-dropdown-item").map { a ->
+            val genres = doc.select("nav.mp__liens a[href*=/c/]").map { a ->
                 val name = a.text().trim()
-                val href = a.attr("href")
-                val parts = href.substringAfter("/c/").split("/")
-                val catid = if (parts.size >= 2) parts[1] else ""
+                val catid = a.attr("href").substringAfter("/c/").split("/").getOrNull(1).orEmpty()
                 Genre(
                     name = name,
                     id = "$name|$catid"
                 )
-            }
+            }.distinctBy { it.id }
             return@coroutineScope genres
         }
 
@@ -255,28 +179,30 @@ object KidrazProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
 
     override suspend fun getMovie(id: String): Movie {
         initializeService()
-        val doc = service.loadPage(id)
+        return parseMovie(id, service.loadPage(id))
+    }
 
-        val rawTitle = doc.selectFirst(".film-detail-title")?.text()?.trim() 
-            ?: doc.selectFirst("title")?.text()?.trim() 
-            ?: ""
-        val titleMatch = Regex("^(.*?)\\s*\\((\\d{4})\\)\\s*$").find(rawTitle)
-        val title = titleMatch?.groupValues?.getOrNull(1)?.trim() ?: rawTitle
-        val year = titleMatch?.groupValues?.getOrNull(2)
-
-        val poster = (doc.selectFirst(".film-detail-poster img")?.attr("src")
-            ?: doc.selectFirst("img")?.attr("src"))?.replace("/original/", "/w300/")
-
-        val overview = doc.selectFirst(".film-synopsis-text, .film-detail-synopsis")?.text()?.trim()
-        val genre = doc.selectFirst(".film-detail-cat")?.text()?.trim()
+    internal fun parseMovie(id: String, doc: Document): Movie {
+        val facts = doc.select("p.faits > span:not(.de)").map { it.text().trim() }
+        val runtime = facts.firstNotNullOfOrNull { Regex("""(\d+)\s*h\s*(\d+)""").find(it) }
+            ?.let { it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt() }
+        val mainGenre = doc.selectFirst("p.genres a.genre")
+        val genres = (listOfNotNull(mainGenre?.text()) + doc.select("p.genres .genres__autres").text().split(",").map { it.trim() })
+            .filter { it.isNotEmpty() }
+            .mapIndexed { i, name ->
+                val catid = if (i == 0) mainGenre?.attr("href")?.substringAfter("/c/")?.split("/")?.getOrNull(1) else null
+                Genre(id = if (catid != null) "$name|$catid" else name, name = name)
+            }
 
         return Movie(
             id = id,
-            title = title,
-            released = year,
-            overview = overview,
-            genres = genre?.let { listOf(Genre(name = it, id = it)) } ?: listOf(),
-            poster = poster,
+            title = doc.selectFirst("h1.titre-lettres")?.text()?.trim() ?: doc.title(),
+            released = facts.firstOrNull { Regex("""\d{4}""").matches(it) },
+            runtime = runtime,
+            overview = doc.selectFirst(".resume__texte")?.text()?.trim(),
+            genres = genres,
+            cast = doc.select("p.noms a").map { People(id = it.attr("href"), name = it.text().trim()) },
+            poster = doc.selectFirst("a.grande-affiche img")?.attr("src"),
         )
     }
 

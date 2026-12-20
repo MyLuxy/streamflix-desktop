@@ -3,7 +3,11 @@ package com.streamflixreborn.streamflix.extractors
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.UserPreferences
 import com.streamflixreborn.streamflix.utils.Base64
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
 
 class VidzyExtractor : Extractor() {
 
@@ -45,9 +49,30 @@ class VidzyExtractor : Extractor() {
         }.toList()
     }
 
+    internal fun plainSource(html: String): String? =
+        Regex("""\bSRC="(https?:[^"]+)"""").find(html)?.groupValues?.get(1)?.replace("\\/", "/")
+
     override suspend fun extract(link: String): Video {
         val document = com.streamflixreborn.streamflix.utils.PlaybackPage.load(link, UserPreferences.currentProvider?.baseUrl)
         val html = document.html()
+
+        plainSource(html)?.let { source ->
+            // files get transcoded on demand, an unready one answers 5xx and would just spin in the player
+            val ready = withContext(Dispatchers.IO) {
+                runCatching {
+                    val request = Request.Builder().url(source).header("Referer", mainUrl).build()
+                    NetworkClient.default.newCall(request).execute().use { it.isSuccessful }
+                }.getOrDefault(false)
+            }
+            if (!ready) throw Exception("Vidzy video not ready")
+            return Video(
+                source = source,
+                headers = mapOf("Referer" to mainUrl),
+                subtitles = extractSubtitles(html),
+                useServerSubtitleSetting = true,
+                bypassProxy = true,
+            )
+        }
 
         val encoded = Regex("""\}\)\("([A-Za-z0-9+/=]+)"\)""").find(html)?.groupValues?.get(1)
             ?: throw Exception("Packed JS not found")

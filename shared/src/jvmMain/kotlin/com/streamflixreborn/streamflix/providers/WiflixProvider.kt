@@ -650,7 +650,40 @@ object WiflixProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
         return video
     }
 
+    // var names are randomized per page, so everything is found by how it's used
     internal fun playerFields(token: String, html: String): Map<String, String> {
+        val concat = Regex("""(\w+)=(\w+)\.concat\((\w+)\)""").find(html) ?: return legacyPlayerFields(token, html)
+        val arrays = Regex("""(\w+)=\[([\d,\s]+)]""").findAll(html).associate { m ->
+            m.groupValues[1] to m.groupValues[2].split(',').map { it.trim().toInt() }
+        }
+        val values = Regex("""(\w+)=\((-?\d+)\s*([+\-^])\s*(\d+)\)""").findAll(html).associate { m ->
+            val a = m.groupValues[2].toLong()
+            val b = m.groupValues[4].toLong()
+            m.groupValues[1] to when (m.groupValues[3]) { "+" -> a + b; "-" -> a - b; else -> a xor b }
+        }
+        fun value(name: String) = values[name] ?: error("Wiflix player parameter $name missing")
+        val (offset, step) = Regex("""\(\((\w+)\+\(i\*(\w+)\)\)&127\)""").find(html)?.destructured
+            ?: error("Wiflix player key missing")
+        val (seed, _) = Regex("""h=\((\w+)\+(\w+)\)&0x7fffffff""").find(html)?.destructured
+            ?: error("Wiflix player seed missing")
+        val mul = Regex("""p1=\(h\*(\w+)\)""").find(html)?.groupValues?.get(1) ?: error("Wiflix player multiplier missing")
+        val add = Regex("""h=\(\(p1\^p2\)\+(\w+)\)&0x7fffffff""").find(html)?.groupValues?.get(1)
+            ?: error("Wiflix player increment missing")
+        val encoded = (arrays[concat.groupValues[2]].orEmpty() + arrays[concat.groupValues[3]].orEmpty())
+            .takeIf { it.isNotEmpty() } ?: error("Wiflix player key missing")
+        val keyParts = encoded.mapIndexed { i, n -> (n xor (((value(offset) + i * value(step)) and 127).toInt())).toChar() }
+            .joinToString("").split('|', limit = 2)
+        val key = keyParts.first()
+        var hash = (value(seed)) and 0x7fffffff
+        for ((c, ch) in "$token|$key|${keyParts.getOrElse(1) { "" }}".withIndex()) {
+            val p1 = (hash * value(mul)) and 0x7fffffff
+            val p2 = (ch.code + (c % 13) * value(step)) and 0x7fffffff
+            hash = ((p1 xor p2) + value(add)) and 0x7fffffff
+        }
+        return mapOf("v" to token, "k" to key, "b" to "1", "s" to hash.toString(16).padStart(8, '0'), "t" to "1")
+    }
+
+    private fun legacyPlayerFields(token: String, html: String): Map<String, String> {
         fun number(name: String): Long = Regex("""\b$name\s*=\s*(\d+)""").find(html)?.groupValues?.get(1)?.toLong()
             ?: error("Wiflix player parameter $name missing")
         val encoded = Regex("""\b_a\s*=\s*\[([\d,\s]+)]""").find(html)?.groupValues?.get(1)

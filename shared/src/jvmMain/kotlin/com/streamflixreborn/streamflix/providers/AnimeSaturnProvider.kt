@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.extractors.Extractor
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.models.Category
@@ -307,11 +308,31 @@ object AnimeSaturnProvider : Provider {
         }
     }
 
+    // aniunity's hv embed keeps its mp4 urls in a js config, one entry per audio (sub/dub)
+    internal fun hvSource(page: String, wantedAudio: String?): String? = runCatching {
+        val audios = JSONObject(Regex("""audios:\s*(\{.*}),\s*start:""", RegexOption.DOT_MATCHES_ALL).find(page)!!.groupValues[1])
+        val start = Regex("""\bstart:\s*"(\w+)"""").find(page)?.groupValues?.get(1)
+        val audio = listOfNotNull(wantedAudio, start).firstOrNull { audios.has(it) } ?: audios.keys().next()
+        audios.getJSONObject(audio).getJSONArray("providers").getJSONObject(0)
+            .getJSONArray("parts").getJSONObject(0).getString("url")
+    }.getOrNull()
+
     private suspend fun roGetVideo(playerUrl: String): Video {
         val response = service.getPlayerPage(playerUrl).string()
-        val src = Regex("""var src\s*=\s*"([^"]+)"""").find(response)?.groupValues?.get(1)?.replace("\\u0026", "&")
+        Regex("""var src\s*=\s*"([^"]+)"""").find(response)?.groupValues?.get(1)?.let {
+            return Video(source = it.replace("\\u0026", "&"))
+        }
+        if (playerUrl.contains("/embed/hv/")) {
+            hvSource(response, playerUrl.substringBefore("?").substringAfterLast("/"))?.let { return Video(source = it) }
+        }
+        // the svcms wrapper is just an iframe around another host's embed
+        val embed = Regex("""<iframe[^>]+src="(https?:[^"]+)"""").find(response)?.groupValues?.get(1)
             ?: return Video(source = "")
-        return Video(source = src)
+        val embedPage = service.getPlayerPage(embed).string()
+        Regex("""var primary\s*=\s*"([^"]+\.m3u8[^"]*)"""").find(embedPage)?.groupValues?.get(1)?.let {
+            return Video(source = it, headers = mapOf("Referer" to embed.substringBefore("/e/").substringBefore("/embed") + "/"))
+        }
+        return Extractor.extract(embed)
     }
 
     // ===================== tier 2: animesaturn.net (current official site, modern theme) =====================
