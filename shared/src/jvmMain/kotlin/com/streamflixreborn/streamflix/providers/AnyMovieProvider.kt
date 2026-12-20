@@ -80,12 +80,13 @@ object AnyMovieProvider : Provider {
         suspend fun getPage(@Url url: String): Document
     }
 
+    // every card needs its own detail fetch to get the tmdb id, a long gap here made each row take ~10s
     private val requestGate = Mutex()
     private var lastRequestAt: Long? = null
     private suspend fun sitePage(url: String): Document {
         requestGate.withLock {
             lastRequestAt?.let { last ->
-                val wait = 400L - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - last)
+                val wait = 40L - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - last)
                 if (wait > 0) delay(wait)
             }
             lastRequestAt = System.nanoTime()

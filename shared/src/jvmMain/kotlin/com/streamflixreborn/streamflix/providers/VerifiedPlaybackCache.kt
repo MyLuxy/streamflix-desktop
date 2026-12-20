@@ -18,7 +18,7 @@ internal class VerifiedPlaybackCache(
 ) {
     private data class Entry(val available: Boolean, val expiresAt: Long)
     private val mutex = Mutex()
-    private val probes = Semaphore(4)
+    private val probes = Semaphore(10)
     private val results = LinkedHashMap<String, Entry>(128, .75f, true)
     private val running = mutableMapOf<String, CompletableDeferred<Boolean>>()
 
