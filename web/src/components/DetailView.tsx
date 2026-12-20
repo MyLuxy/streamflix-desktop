@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Plus, Check, Star, Clock, Calendar, ArrowLeft, Volume2, Volume1, VolumeX, Download, Loader2 } from "lucide-react";
 import { PlayIcon } from "@/components/MediaIcons";
 import { motion } from "framer-motion";
@@ -80,6 +80,8 @@ export function DetailView({ data, mediaType, provider, realId, recommendations 
   const seasons = mediaType === "tv" && "seasons" in data ? data.seasons : [];
 
   const [playing, setPlaying] = useState(!!initialWatch);
+  // real fullscreen goes on this wrapper, the player below remounts per episode and would drop it
+  const playerShellRef = useRef<HTMLDivElement>(null);
   const [showEpisodePicker, setShowEpisodePicker] = useState(false);
   const [episodePickerMode, setEpisodePickerMode] = useState<"watch" | "download">("watch");
   // season 0 is a real thing for some providers (AnimeUnity), cant just default to 1
@@ -356,9 +358,10 @@ export function DetailView({ data, mediaType, provider, realId, recommendations 
 
       {playing ? (
         // layout fullscreen, not the real Fullscreen API (thats a button inside HlsPlayer)
-        <div className="fixed inset-0 z-[60] bg-black">
+        <div ref={playerShellRef} className="fixed inset-0 z-[60] bg-black">
           <HlsPlayer
             key={`${startSeason}-${startEpisode}`}
+            fullscreenTargetRef={playerShellRef}
             provider={provider}
             itemId={realId}
             mediaType={mediaType}

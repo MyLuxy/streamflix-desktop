@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, type RefObject } from "react";
 import Hls, { FetchLoader } from "hls.js";
 import {
   Loader2,
@@ -50,6 +50,7 @@ interface HlsPlayerProps {
   onBack: () => void;
   nextEpisodeAvailable?: boolean;
   onNextEpisode?: () => void;
+  fullscreenTargetRef?: RefObject<HTMLElement | null>;
 }
 
 function formatTime(seconds: number): string {
@@ -99,6 +100,7 @@ export function HlsPlayer({
   onBack,
   nextEpisodeAvailable,
   onNextEpisode,
+  fullscreenTargetRef,
 }: HlsPlayerProps) {
   const { t } = useTranslation();
   const { data: providers } = useProviders();
@@ -117,7 +119,9 @@ export function HlsPlayer({
   useDiscordPresence({ provider, title, seasonEpisodeLabel, posterPath, isPlaying, currentTime, duration });
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(
+    () => typeof document !== "undefined" && !!document.fullscreenElement,
+  );
 
   // shows a temp position while dragging, not a seek per pixel moved
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -413,7 +417,7 @@ export function HlsPlayer({
   }, [provider, itemId, mediaType, seasonNumber, episodeId, episodeNumber, selectedServerId, directSource]);
 
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(document.fullscreenElement === containerRef.current);
+    const onFsChange = () => setIsFullscreen(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
@@ -529,7 +533,7 @@ export function HlsPlayer({
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     } else {
-      containerRef.current?.requestFullscreen().catch(() => {});
+      (fullscreenTargetRef?.current ?? containerRef.current)?.requestFullscreen().catch(() => {});
     }
   };
 
