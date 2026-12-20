@@ -43,6 +43,21 @@ object NetworkClient {
         }
     }
 
+    class RawResponse(val status: Int, val contentType: String?, val body: ByteArray, val finalUrl: String)
+
+    // plain GET through doh, for when the system resolver cant see a cdn host
+    fun fetchRaw(url: String, headers: Map<String, String>, maxBytes: Int = Int.MAX_VALUE): RawResponse {
+        val request = okhttp3.Request.Builder().url(url).get()
+        headers.forEach { (name, value) -> request.header(name, value) }
+        return default.newCall(request.build()).execute().use { response ->
+            val source = response.body?.source()
+            val bytes = if (source == null) ByteArray(0)
+            else if (maxBytes == Int.MAX_VALUE) source.readByteArray()
+            else { source.request(maxBytes + 1L); source.buffer.readByteArray(minOf(source.buffer.size, maxBytes + 1L)) }
+            RawResponse(response.code, response.header("content-type"), bytes, response.request.url.toString())
+        }
+    }
+
     val trustAll: OkHttpClient by lazy {
         val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}

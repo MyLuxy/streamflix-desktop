@@ -108,6 +108,8 @@ export function HlsPlayer({
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
+  // servers that already failed to play for this episode, so the auto failover never loops on the same one
+  const triedServersRef = useRef<Set<string>>(new Set());
   const [status, setStatus] = useState<"loading" | "playing" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [subtitles, setSubtitles] = useState<{ label: string; url: string; default: boolean }[]>([]);
@@ -259,6 +261,7 @@ export function HlsPlayer({
   useEffect(() => {
     setSelectedServerId(undefined);
     setSelectedSubtitleLabel(undefined);
+    triedServersRef.current = new Set();
   }, [itemId, episodeId]);
 
   useEffect(() => {
@@ -330,6 +333,15 @@ export function HlsPlayer({
       const activeServer = resultServers.find((s) => s.id === activeServerId);
       if (activeServer) onAudioTrackChangeRef.current?.(audioLabel(activeServer.name, dubLanguageRef.current));
 
+      // flaky host on the user's side: move to the next working server instead of making them click retry
+      const failover = () => {
+        if (activeServerId) triedServersRef.current.add(activeServerId);
+        const next = resultServers.find((s) => !triedServersRef.current.has(s.id));
+        if (!next || triedServersRef.current.size >= 4) return false;
+        setSelectedServerId(next.id);
+        return true;
+      };
+
       const manifestUrl = /^https?:\/\//.test(result.manifestUrl) ? result.manifestUrl : `${BACKEND_URL}${result.manifestUrl}`;
 
       const applyStartTime = () => {
@@ -351,6 +363,7 @@ export function HlsPlayer({
         video.addEventListener("error", () => {
           if (cancelled) return;
           console.error("[StreamFlix] video load error:", video.error);
+          if (failover()) return;
           setStatus("error");
           setErrorMessage(t("player.streamError"));
         });
@@ -362,12 +375,28 @@ export function HlsPlayer({
           fetchSetup: (context, init) => new Request(context.url, { ...init, referrerPolicy: "no-referrer" }),
         } : undefined);
         hlsRef.current = hls;
+        // a flaky first fetch (slow cdn, hiccup on the user's line) usually clears on its own, so retry before giving up
+        let networkRetries = 0;
+        let mediaRetries = 0;
         hls.on(Hls.Events.ERROR, (_event, data) => {
-          if (data.fatal) {
-            console.error("[StreamFlix] hls fatal error:", data.type, data.details);
-            setStatus("error");
-            setErrorMessage(t("player.streamError"));
+          if (!data.fatal) return;
+          console.error("[StreamFlix] hls fatal error:", data.type, data.details);
+          if (cancelled) return;
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+            networkRetries += 1;
+            window.setTimeout(() => {
+              if (!cancelled) hls.startLoad();
+            }, 800 * networkRetries);
+            return;
           }
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+            mediaRetries += 1;
+            hls.recoverMediaError();
+            return;
+          }
+          if (failover()) return;
+          setStatus("error");
+          setErrorMessage(t("player.streamError"));
         });
         hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
           if (!cancelled) setStatus("playing");
@@ -388,6 +417,7 @@ export function HlsPlayer({
         video.addEventListener("error", () => {
           if (cancelled) return;
           console.error("[StreamFlix] video load error:", video.error);
+          if (failover()) return;
           setStatus("error");
           setErrorMessage(t("player.streamError"));
         });
@@ -400,7 +430,18 @@ export function HlsPlayer({
     if (directSource) {
       handleResult({ success: true, manifestUrl: directSource, type: "direct", subtitles: directSubtitles ?? [], servers: [] });
     } else {
-      resolveStream(provider, itemId, mediaType, seasonNumber, episodeId, episodeNumber, selectedServerId).then(handleResult);
+      const resolve = () => resolveStream(provider, itemId, mediaType, seasonNumber, episodeId, episodeNumber, selectedServerId);
+      // a dropped request or a 5xx from the local backend is worth one more go, a real "not available" answer isnt
+      const transient = (r: StreamResult) => !r.success && /^HTTP 5\d\d$|^HTTP 0$/.test(r.error ?? "");
+      resolve()
+        .catch((): StreamResult => ({ success: false, subtitles: [], error: "HTTP 0" }))
+        .then(async (first) => {
+          if (cancelled || !transient(first)) return first;
+          await new Promise((r) => setTimeout(r, 1200));
+          if (cancelled) return first;
+          return resolve().catch(() => first);
+        })
+        .then(handleResult);
     }
 
     return () => {

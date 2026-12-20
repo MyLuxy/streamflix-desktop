@@ -606,6 +606,22 @@ private const val MAX_MANIFEST_BYTES = 4 * 1024 * 1024
 // url is the post-redirect location, relative paths in the manifest resolve against that, not the original request url
 data class ManifestFetch(val url: String, val text: String)
 
+// system resolver first, doh as the second try: an isp that poisons or drops dns for a cdn host would otherwise fail every segment
+// maxBytes cuts the read short, a mislabeled direct video link must never get pulled in full as if it were a playlist
+fun fetchWithDohFallback(url: String, headers: Map<String, String>?, maxBytes: Int = Int.MAX_VALUE): NetworkClient.RawResponse {
+    return try {
+        val builder = HttpRequest.newBuilder(URI.create(url)).timeout(java.time.Duration.ofSeconds(20)).GET()
+        applyHeaders(builder, headers)
+        val response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
+        val bytes = response.body().use { input ->
+            if (maxBytes == Int.MAX_VALUE) input.readBytes() else input.readNBytes(maxBytes + 1)
+        }
+        NetworkClient.RawResponse(response.statusCode(), response.headers().firstValue("content-type").orElse(null), bytes, response.uri().toString())
+    } catch (e: java.io.IOException) {
+        NetworkClient.fetchRaw(url, headers.orEmpty().filterKeys { it.lowercase() !in RESTRICTED_HEADERS }, maxBytes)
+    }
+}
+
 fun manifestTextFor(url: String, headers: Map<String, String>?): ManifestFetch? {
     if (url.startsWith("data:")) {
         val payload = url.substringAfter(",", "")
@@ -613,24 +629,12 @@ fun manifestTextFor(url: String, headers: Map<String, String>?): ManifestFetch? 
         return runCatching { ManifestFetch(url, String(Base64.getDecoder().decode(payload))) }.getOrNull()
     }
     // some cdns are genuinely flaky, a retry often turns an error page into a real manifest
-    repeat(2) {
+    repeat(3) { attempt ->
+        if (attempt > 0) Thread.sleep(400L * attempt)
         val fetch = runCatching {
-            val builder = HttpRequest.newBuilder(URI.create(url)).GET()
-            applyHeaders(builder, headers)
-            val response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
-            if (response.statusCode() !in 200..299) return@runCatching null
-            val text = response.body().use { input ->
-                val buffer = java.io.ByteArrayOutputStream()
-                val chunk = ByteArray(8192)
-                while (true) {
-                    val n = input.read(chunk)
-                    if (n == -1) break
-                    buffer.write(chunk, 0, n)
-                    if (buffer.size() > MAX_MANIFEST_BYTES) return@runCatching null
-                }
-                buffer.toString(Charsets.UTF_8)
-            }
-            ManifestFetch(response.uri().toString(), text)
+            val raw = fetchWithDohFallback(url, headers, MAX_MANIFEST_BYTES)
+            if (raw.status !in 200..299 || raw.body.size > MAX_MANIFEST_BYTES) return@runCatching null
+            ManifestFetch(raw.finalUrl, String(raw.body, Charsets.UTF_8))
         }.getOrNull()
         if (fetch != null) return fetch
     }
@@ -830,15 +834,13 @@ private fun serveSegment(exchange: HttpExchange) {
         return
     }
     runCatching {
-        val builder = HttpRequest.newBuilder(URI.create(targetUrl)).GET()
-        applyHeaders(builder, video.headers)
-        val response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray())
+        val response = fetchWithDohFallback(targetUrl, video.headers)
         // some cdns serve subtitles as octet-stream, browsers need the real type to parse a track
         val contentType = if (targetUrl.substringBefore('?').endsWith(".vtt", ignoreCase = true)) "text/vtt"
-        else response.headers().firstValue("content-type").orElse("application/octet-stream")
+        else response.contentType ?: "application/octet-stream"
         exchange.responseHeaders.add("Content-Type", contentType)
-        exchange.sendResponseHeaders(response.statusCode(), response.body().size.toLong())
-        exchange.responseBody.use { it.write(response.body()) }
+        exchange.sendResponseHeaders(response.status, response.body.size.toLong())
+        exchange.responseBody.use { it.write(response.body) }
     }.onFailure {
         it.printStackTrace()
         runCatching { exchange.sendResponseHeaders(502, -1) }
