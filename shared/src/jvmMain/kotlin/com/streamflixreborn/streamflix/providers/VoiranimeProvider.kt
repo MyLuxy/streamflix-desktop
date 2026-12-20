@@ -12,6 +12,8 @@ import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.NetworkClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -69,19 +71,29 @@ object VoiranimeProvider : Provider {
             ?: img.absUrl("src").takeIf { it.isNotEmpty() }
     }
 
-    override suspend fun getHome(): List<Category> {
-        val pages = listOf("Derniers ajouts" to "", "VOSTFR" to "?filter=subbed", "VF" to "?filter=dubbed")
-        return pages.mapNotNull { (title, path) ->
-            val shows = runCatching { parseShows(load(path)) }.getOrDefault(emptyList())
-            if (shows.isEmpty()) null else Category(title, shows)
+    private val homeGenres = listOf(
+        "action" to "Action", "adventure" to "Aventure", "comedy" to "Comédie", "drama" to "Drame", "fantasy" to "Fantasy",
+        "romance" to "Romance", "sci-fi" to "Science-fiction", "supernatural" to "Surnaturel", "slice-of-life" to "Tranche de vie",
+        "mecha" to "Mecha", "sports" to "Sports",
+    )
+
+    // each row is a few pages stitched together, a single page is too short to scroll
+    override suspend fun getHome(): List<Category> = coroutineScope {
+        val rows = listOf<Pair<String, (Int) -> String>>(
+            "Derniers ajouts" to { p -> "page/$p/" },
+            "VOSTFR" to { p -> "page/$p/?filter=subbed" },
+            "VF" to { p -> "page/$p/?filter=dubbed" },
+        )
+        rows.map { (title, path) ->
+            title to (1..3).map { page -> async { runCatching { parseShows(load(path(page))) }.getOrDefault(emptyList()) } }
+        }.mapNotNull { (title, pages) ->
+            pages.flatMap { it.await() }.distinctBy { it.id }.takeIf { it.isNotEmpty() }?.let { Category(title, it) }
         }
     }
 
     override suspend fun search(query: String, page: Int): List<ListItem> {
         if (query.isEmpty()) {
-            return load("").select("a[href*=/anime-genre/]").map { it.absUrl("href") to cleanTitle(it.text()) }
-                .filter { it.second.isNotEmpty() }.distinctBy { it.first }
-                .map { (url, label) -> Genre(id = url.substringAfter("/anime-genre/").trim('/'), name = label) }
+            return homeGenres.map { (slug, label) -> Genre(id = slug, name = label) }
         }
         val doc = load("page/$page/?s=${URLEncoder.encode(query, "UTF-8")}&post_type=wp-manga")
         return parseShows(doc)
@@ -115,9 +127,13 @@ object VoiranimeProvider : Provider {
 
     override suspend fun getEpisodesBySeason(seasonId: String): List<Episode> = parseEpisodes(load(seasonId))
 
-    override suspend fun getGenre(id: String, page: Int): Genre {
-        val shows = parseShows(load("anime-genre/$id/page/$page/"))
-        return Genre(id = id, name = id, shows = shows, nextPage = if (shows.isEmpty()) null else page + 1)
+    // sort by views or every genre is the same airing shows, VF twins dropped (own home row)
+    override suspend fun getGenre(id: String, page: Int): Genre = coroutineScope {
+        val pages = listOf(page * 2 - 1, page * 2).map { p ->
+            async { runCatching { parseShows(load("anime-genre/$id/page/$p/?m_orderby=views")) }.getOrDefault(emptyList()) }
+        }
+        val shows = pages.flatMap { it.await() }.filterNot { it.id.trimEnd('/').endsWith("-vf") }.distinctBy { it.id }
+        Genre(id = id, name = homeGenres.firstOrNull { it.first == id }?.second ?: id, shows = shows, nextPage = if (shows.isEmpty()) null else page + 1)
     }
 
     override suspend fun getMovie(id: String): Movie = Movie(id = id, title = id)

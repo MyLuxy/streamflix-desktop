@@ -13,6 +13,8 @@ import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.NetworkClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
@@ -72,19 +74,31 @@ object KinokingProvider : Provider {
         return sections.map { (name, shows) -> Category(name, shows.distinctBy { it.id }) }
     }
 
-    override suspend fun getHome(): List<Category> = parseHome(load("index.php"))
+    private suspend fun feed(name: String, page: Int): List<Show> =
+        parseCards(load("index.php?genre=$name&view=grid&page=$page"))
+
+    // site filters on tmdb genre ids
+    private val genres = listOf(
+        "28" to "Action", "12" to "Abenteuer", "35" to "Komödie", "18" to "Drama", "27" to "Horror", "53" to "Thriller",
+        "878" to "Science Fiction", "14" to "Fantasy", "16" to "Animation", "80" to "Krimi", "10749" to "Liebe",
+    )
+
+    override suspend fun getHome(): List<Category> = coroutineScope {
+        val home = async { parseHome(load("index.php")) }
+        val feeds = listOf("Aktuelle Filme" to "current-movies", "Aktuelle Serien" to "current-series", "Trending" to "top10-movies")
+            .map { (title, name) -> title to async { runCatching { feed(name, 1) }.getOrDefault(emptyList()) } }
+        home.await() + feeds.mapNotNull { (title, list) -> list.await().takeIf { it.isNotEmpty() }?.let { Category(title, it) } }
+    }
 
     override suspend fun search(query: String, page: Int): List<ListItem> {
-        if (query.isEmpty()) return emptyList()
+        if (query.isEmpty()) return genres.map { (id, name) -> Genre(id = id, name = name) }
         val doc = load("index.php?search=${URLEncoder.encode(query, "UTF-8")}&filter=all&view=grid&page=$page")
         return parseCards(doc)
     }
 
-    override suspend fun getMovies(page: Int): List<Movie> =
-        if (page > 1) emptyList() else getHome().flatMap { it.list }.filterIsInstance<Movie>().distinctBy { it.id }
+    override suspend fun getMovies(page: Int): List<Movie> = feed("current-movies", page).filterIsInstance<Movie>()
 
-    override suspend fun getTvShows(page: Int): List<TvShow> =
-        if (page > 1) emptyList() else getHome().flatMap { it.list }.filterIsInstance<TvShow>().distinctBy { it.id }
+    override suspend fun getTvShows(page: Int): List<TvShow> = feed("current-series", page).filterIsInstance<TvShow>()
 
     private fun titleParts(doc: Document): Triple<String, String?, Double?> {
         val raw = doc.title()
@@ -94,15 +108,20 @@ object KinokingProvider : Provider {
         return Triple(title, match?.groupValues?.get(2), rating)
     }
 
-    private fun overview(doc: Document) = doc.selectFirst("p.leading-relaxed")?.text()?.trim()?.takeIf { it.isNotEmpty() }
+    // first p.leading-relaxed on series pages is the adblock nag
+    private fun overview(doc: Document) = doc.select("p.leading-relaxed").map { it.text().trim() }
+        .firstOrNull { it.length > 40 && !it.contains("Ad-Blocker", ignoreCase = true) }
 
-    private fun posterOf(doc: Document) = Regex("""img:\s*"([^"]+)"""").find(doc.html())
+    private fun posterOf(doc: Document) = Regex("""img:\s*["']([^"']+)["']""").find(doc.html())
         ?.groupValues?.get(1)?.replace("\\/", "/")
+
+    private fun bannerOf(doc: Document) = Regex("""background-image:\s*url\(['"]?([^'")]+)""").find(doc.html())
+        ?.groupValues?.get(1)?.replace("\\/", "/")?.replace("/w500/", "/w1280/")
 
     override suspend fun getMovie(id: String): Movie {
         val doc = load(id)
         val (title, year, rating) = titleParts(doc)
-        return Movie(id = id, title = title, released = year, rating = rating, overview = overview(doc), poster = posterOf(doc))
+        return Movie(id = id, title = title, released = year, rating = rating, overview = overview(doc), poster = posterOf(doc), banner = bannerOf(doc))
     }
 
     internal fun parseEpisodes(doc: Document): JSONArray {
@@ -119,7 +138,7 @@ object KinokingProvider : Provider {
             .distinct().sorted().map { Season(id = "$id|$it", number = it, title = "Staffel $it") }
         return TvShow(
             id = id, title = title, released = year, rating = rating, overview = overview(doc),
-            poster = posterOf(doc), seasons = seasons,
+            poster = posterOf(doc), banner = bannerOf(doc), seasons = seasons,
         )
     }
 
@@ -143,7 +162,10 @@ object KinokingProvider : Provider {
             }
     }
 
-    override suspend fun getGenre(id: String, page: Int): Genre = Genre(id = id, name = id)
+    override suspend fun getGenre(id: String, page: Int): Genre {
+        val shows = feed(id, page)
+        return Genre(id = id, name = genres.firstOrNull { it.first == id }?.second ?: id, shows = shows, nextPage = if (shows.isEmpty()) null else page + 1)
+    }
 
     override suspend fun getPeople(id: String, page: Int): People = People(id = id, name = id)
 
