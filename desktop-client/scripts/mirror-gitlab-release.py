@@ -75,7 +75,7 @@ def main():
             target.unlink()
             print(f"Uploaded {name}", flush=True)
 
-    payload = {"name": f"StreamFlix Desktop {tag}", "description": release.get("body") or ""}
+    payload = {"name": f"StreamFlix {tag}", "description": release.get("body") or ""}
     release_path = f"/releases/{quote(tag)}"
     try:
         existing = gitlab("GET", release_path)
