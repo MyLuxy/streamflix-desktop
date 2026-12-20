@@ -43,7 +43,7 @@ This app is designed for educational purposes and personal use only. Users are r
 
 ### 🖥️ What is Streamflix Desktop?
 
-- **Standalone fork**: independent from the original Android-focused repo, packaged for Windows/macOS/Linux
+- **Standalone fork**: independent from the original Android-focused repo, packaged for Windows/Linux
 - **Same vision**: maintains the original educational and open-source philosophy
 - **Native desktop shell**: no Android Studio, no phone/emulator required
 - **Respectful fork**: built with full respect for the original creator's work
@@ -55,7 +55,7 @@ This app is designed for educational purposes and personal use only. Users are r
 - No account required for the app interface
 - Download the contents
 - Resume from last playback position
-- Runs as a native desktop app (Windows/macOS/Linux)
+- Runs as a native desktop app (Windows/Linux)
 
 ### Built with
 

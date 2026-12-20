@@ -27,7 +27,7 @@ app.on("second-instance", () => {
   mainWindow.focus();
 });
 
-// module scope not inside boot(), boot() can rerun on macOS activate and handle() cant double-register
+// module scope not inside boot(), boot() can rerun and handle() cant double-register
 ipcMain.handle("streamflix:get-version", () => app.getVersion());
 
 // only reveals paths under our own downloads dir, never an arbitrary renderer-supplied one
@@ -177,7 +177,7 @@ if (gotSingleInstanceLock) {
 
 app.on("window-all-closed", () => {
   killChildren();
-  if (process.platform !== "darwin") app.quit();
+  app.quit();
 });
 
 app.on("before-quit", killChildren);

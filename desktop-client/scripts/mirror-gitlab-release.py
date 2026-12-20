@@ -17,9 +17,9 @@ def main():
     token = os.environ["CI_JOB_TOKEN"]
     github = f"https://api.github.com/repos/MyLuxy/streamflix-desktop/releases/tags/{quote(tag)}"
     required = {
-        f"StreamFlix-{version}-Windows.exe", f"StreamFlix-{version}-OSX.dmg",
+        f"StreamFlix-{version}-Windows.exe",
         f"StreamFlix-{version}-Linux.AppImage", f"StreamFlix-{version}-Linux.deb",
-        "updates.yml", "updates-mac.yml", "updates-linux.yml",
+        "updates.yml", "updates-linux.yml",
     }
 
     def gitlab(method, path, payload=None):

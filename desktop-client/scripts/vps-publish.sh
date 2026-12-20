@@ -11,7 +11,7 @@ case "${1:-}" in
     cd "${2:?build dir missing}"
     # globs not ls, blockmaps and the rest of electron-builder's output dont belong on the feed
     files=""
-    for f in StreamFlix-*.exe StreamFlix-*.dmg StreamFlix-*.zip StreamFlix-*.AppImage StreamFlix-*.deb updates*.yml; do
+    for f in StreamFlix-*.exe StreamFlix-*.zip StreamFlix-*.AppImage StreamFlix-*.deb updates*.yml; do
       [ -f "$f" ] && files="$files $f"
     done
     [ -n "$files" ] || { echo "nothing to upload in $(pwd)" >&2; exit 1; }

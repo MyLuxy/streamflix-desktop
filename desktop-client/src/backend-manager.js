@@ -12,8 +12,6 @@ const BACKEND_PORT = 3001; // baked into the frontend's client bundle at build t
 function backendLauncherPath(resourcesDir) {
   const dir = path.join(resourcesDir, "backend");
   if (process.platform === "win32") return path.join(dir, "streamflix-backend.exe");
-  // jpackage wraps macOS in a real .app bundle, binary's inside it not at the top level
-  if (process.platform === "darwin") return path.join(dir, "Contents", "MacOS", "streamflix-backend");
   return path.join(dir, "bin", "streamflix-backend");
 }
 

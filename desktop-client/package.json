@@ -63,13 +63,6 @@
       "installerHeaderIcon": "assets/icon.ico",
       "differentialPackage": false
     },
-    "mac": {
-      "target": [
-        "dmg"
-      ],
-      "icon": "assets/icon.icns",
-      "artifactName": "${productName}-${version}-OSX.${ext}"
-    },
     "linux": {
       "target": [
         "AppImage",
