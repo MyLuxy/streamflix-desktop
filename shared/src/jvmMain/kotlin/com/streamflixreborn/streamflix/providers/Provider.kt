@@ -110,6 +110,8 @@ interface Provider {
             // tv episodes only ever link to dropload, which now sits behind a captcha wall
             HDFilmeProvider to ProviderSupport(movies = true, tvShows = false),
             MEGAKinoProvider to ProviderSupport(movies = true, tvShows = true),
+            KinokingProvider to ProviderSupport(movies = true, tvShows = true),
+            VoiranimeProvider to ProviderSupport(movies = false, tvShows = true),
             FilmyOnlineCcProvider to ProviderSupport(movies = true, tvShows = true),
             ZaluknijProvider to ProviderSupport(movies = true, tvShows = true),
             TvporinternetHDProvider to ProviderSupport(movies = false, tvShows = true),

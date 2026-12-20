@@ -103,6 +103,52 @@ class ProviderParsingTest {
         assertEquals("https://media.aniunity.me/215/1/sub/video.mp4", AnimeSaturnProvider.hvSource(page, null))
     }
 
+    @Test fun kinokingReadsHomeCardsMovieMirrorsAndEpisodeLinks() {
+        val home = Jsoup.parse("""
+            <h2>Top Filme</h2>
+            <div class="fav-data-source hero-slide" data-id="9" data-type="movie" data-title="Hero" data-img="x"></div>
+            <div class="group/card fav-data-source" data-id="63977" data-type="movie" data-title="Panda Plan" data-img="https://image.tmdb.org/t/p/original/a.jpg" data-quality="HD"></div>
+            <h2>Top Serien</h2>
+            <div class="group/card fav-data-source" data-id="43703" data-type="series" data-title="Dark Item" data-img="https://image.tmdb.org/t/p/original/b.jpg"></div>
+        """)
+        val categories = KinokingProvider.parseHome(home)
+        assertEquals(listOf("Top Filme", "Top Serien"), categories.map { it.name })
+        assertEquals("movie.php?id=63977", (categories[0].list.single() as com.streamflixreborn.streamflix.models.Movie).id)
+        assertEquals("series.php?id=43703", (categories[1].list.single() as com.streamflixreborn.streamflix.models.TvShow).id)
+
+        val movie = Jsoup.parse("""<script>
+            const SERVERS = [{"id":"a","name":"Server B1 (NY)","is_huhu_direct":false,"mirrors":["https://dood.yt/w/AAA"]},
+            {"id":"b","name":"VOE (FILMO DE)","is_huhu_direct":false,"mirrors":["https://voe.sx/e/bbb?default_audio_language=de"]},
+            {"id":"c","name":"Direct","is_huhu_direct":true,"mirrors":["https://dood.to/e/ccc"]},
+            {"id":"d","name":"Backup","is_huhu_direct":false,"mirrors":["https://vidsync.xyz/embed/movie/1"]}];
+        </script>""")
+        assertEquals(listOf("https://voe.sx/e/bbb?default_audio_language=de", "https://dood.yt/w/AAA"),
+            KinokingProvider.movieServers(movie).map { it.src })
+
+        val series = Jsoup.parse("""<script>
+            const allEpisodesData = [{"id":"5","season_number":"1","episode_number":"1","video_links":"https://voe.sx/e/xyz"},{"id":"6","season_number":"1","episode_number":"2","video_links":""}];
+        </script>""")
+        assertEquals(listOf("https://voe.sx/e/xyz"), KinokingProvider.episodeServers(series, "5").map { it.src })
+        assertEquals(emptyList(), KinokingProvider.episodeServers(series, "6"))
+    }
+
+    @Test fun voiranimeReadsListingEpisodesAndChapterSources() {
+        val listing = Jsoup.parse("""<div class="page-item-detail video"><div class="item-thumb"><a href="/anime/x/"><img src="/a-110x150.png" srcset="/a-110x150.png 110w, /a-460x630.png 460w"></a></div>
+            <div class="post-title"><h3 class="h5"><a href="/anime/x/"> Tank Chair </a></h3></div><span class="score">4.6</span></div>""", "https://voiranime.cx/")
+        val show = VoiranimeProvider.parseShows(listing).single()
+        assertEquals("https://voiranime.cx/anime/x/", show.id)
+        assertEquals("Tank Chair", show.title)
+        assertEquals("https://voiranime.cx/a-460x630.png", show.poster)
+
+        val page = Jsoup.parse("""<ul><li class="wp-manga-chapter"><a href="/anime/x/x-10-vostfr/">X - 10 VOSTFR - 10</a></li>
+            <li class="wp-manga-chapter"><a href="/anime/x/x-09-vostfr/">X - 09 VOSTFR - 09</a></li></ul>""", "https://voiranime.cx/")
+        assertEquals(listOf(9, 10), VoiranimeProvider.parseEpisodes(page).map { it.number })
+
+        val player = Jsoup.parse("""<script>var thisChapterSources = {"LECTEUR VOE":"<iframe src=\"https:\/\/voe.sx\/e\/abc\" width=\"700\"><\/iframe>","LECTEUR Stape":"<iframe src=\"https:\/\/streamtape.com\/e\/def\"><\/iframe>"};
+            var defaultSources = {};</script>""")
+        assertEquals(listOf("https://voe.sx/e/abc", "https://streamtape.com/e/def"), VoiranimeProvider.parseServers(player).map { it.src })
+    }
+
     @Test fun lamovieSelectsPlaybackGrantRatherThanCaptionFile() {
         val source = "https://cdn.test/master.m3u8?pg=signed&token=token"
         val credential = "a".repeat(64)
