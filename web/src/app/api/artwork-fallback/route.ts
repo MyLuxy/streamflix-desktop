@@ -21,6 +21,11 @@ export async function GET(request: Request) {
     if (anime && !result.poster && !result.backdrop) {
       result = await searchTmdbArtwork(title, year, type);
     }
+    // newer anime often have a cover but no banner on anilist, tmdb may still have a wide backdrop
+    if (anime && !result.backdrop) {
+      const tmdb = await searchTmdbArtwork(title, year, type).catch(() => null);
+      if (tmdb?.backdrop) result = { ...result, backdrop: tmdb.backdrop };
+    }
     return NextResponse.json(result);
   } catch {
     return NextResponse.json({ poster: null, backdrop: null });

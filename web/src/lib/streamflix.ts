@@ -176,6 +176,10 @@ export async function getHomeRows(provider: string, isIptv = false): Promise<Hom
         if (!art?.poster && !art?.backdrop) {
           art = await searchTmdbArtwork(title, year, mediaType).catch(() => null);
         }
+        if (art?.poster && !art.backdrop) {
+          const tmdb = await searchTmdbArtwork(title, year, mediaType).catch(() => null);
+          if (tmdb?.backdrop) art = { ...art, backdrop: tmdb.backdrop };
+        }
         if (art?.poster || art?.backdrop) {
           enrichedItem = {
             ...enrichedItem,

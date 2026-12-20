@@ -10,7 +10,12 @@ type ImageWithSpinnerProps = Omit<
 >;
 
 // generic img with a pulsing placeholder then a fade in, needs a position:relative container
-export function ImageWithSpinner({ onLoad, onError, ...imgProps }: ImageWithSpinnerProps) {
+export function ImageWithSpinner(props: ImageWithSpinnerProps) {
+  // remount per src so a swapped-in image (fallback art) starts hidden and fades in like a fresh one
+  return <FadeImage key={String(props.src ?? "")} {...props} />;
+}
+
+function FadeImage({ onLoad, onError, ...imgProps }: ImageWithSpinnerProps) {
   const [loaded, setLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
 
@@ -19,9 +24,9 @@ export function ImageWithSpinner({ onLoad, onError, ...imgProps }: ImageWithSpin
     const img = imgRef.current;
     setLoaded(img?.complete ?? false);
     if (img?.complete && img.naturalWidth === 0) onError?.({} as React.SyntheticEvent<HTMLImageElement>);
-    // onError excluded on purpose, callers dont memo it and this only needs to run per src
+    // onError excluded on purpose, callers dont memo it and this only needs to run once per mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imgProps.src]);
+  }, []);
 
   return (
     <>

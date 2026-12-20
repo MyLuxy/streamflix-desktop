@@ -39,7 +39,7 @@ export async function tmdbFetch(pathWithQuery: string): Promise<Response> {
 
 // strips trailing year/alt-title/season/language noise some providers tack onto every title, tmdb only indexes the base name
 const TITLE_NOISE =
-  /\s*\([^)]*\)\s*$|\s*[-–:]?\s*(season|saison|stagione|temporada|staffel|part|parte|partie|teil|cour)\s*\d+(?:\s+\S+)?\s*$|\s*[-–:]?\s*\d+(?:st|nd|rd|th)\s+(season|cour|part|series)\s*$|\s*[-–:]?\s*(final|last)\s+(season|cour|part|series)\s*$/i;
+  /\s*\([^)]*\)\s*$|\s+S\d{1,2}\s*$|\s*[-–:]?\s*(season|saison|stagione|temporada|staffel|part|parte|partie|teil|cour)\s*\d+(?:\s+\S+)?\s*$|\s*[-–:]?\s*\d+(?:st|nd|rd|th)\s+(season|cour|part|series)\s*$|\s*[-–:]?\s*(final|last)\s+(season|cour|part|series)\s*$/i;
 
 // strips one layer of noise at a time, some providers double it up like "Reacher - Saison 4 - Saison 4 French"
 export function cleanTitle(rawTitle: string): string {

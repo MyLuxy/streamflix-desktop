@@ -22,6 +22,7 @@ export const ANIME_PROVIDERS = new Set([
   "AnimeToast",
   "Latanime",
   "Otakufr",
+  "Voiranime",
 ]);
 
 // every anime provider tries anilist first, tmdb as the second try when anilist misses
@@ -37,6 +38,13 @@ export function usesAniListArtwork(provider: string | undefined): boolean {
 
 // hianime's own uploads are full of genuinely missing files, wordpress just 301s them home, skip straight to anilist/tmdb
 const SKIP_OWN_ARTWORK = new Set(["HiAnime"]);
+
+// only ships tiny thumbnails, better to wait for anilist/tmdb art than flash the blurry one first
+const LOW_RES_ARTWORK = new Set(["Voiranime"]);
+
+export function hasLowResArtwork(provider: string | undefined): boolean {
+  return !!provider && LOW_RES_ARTWORK.has(provider);
+}
 
 export function skipsOwnArtwork(provider: string | undefined): boolean {
   return !!provider && SKIP_OWN_ARTWORK.has(provider);

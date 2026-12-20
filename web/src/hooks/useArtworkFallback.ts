@@ -11,6 +11,7 @@ export function useArtworkFallback(
 ) {
   const [fallbackPoster, setFallbackPoster] = useState<string | null>(null);
   const [fallbackBackdrop, setFallbackBackdrop] = useState<string | null>(null);
+  const [settled, setSettled] = useState(false);
   const triedRef = useRef(false);
 
   const triggerFallback = useCallback(() => {
@@ -25,8 +26,9 @@ export function useArtworkFallback(
         if (d.poster) setFallbackPoster(imageUrl(d.poster, IMAGE_SIZES.poster.medium));
         if (d.backdrop) setFallbackBackdrop(imageUrl(d.backdrop, IMAGE_SIZES.backdrop.large));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setSettled(true));
   }, [title, year, mediaType, provider]);
 
-  return { fallbackPoster, fallbackBackdrop, triggerFallback };
+  return { fallbackPoster, fallbackBackdrop, triggerFallback, settled };
 }

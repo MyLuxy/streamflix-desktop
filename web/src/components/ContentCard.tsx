@@ -6,7 +6,7 @@ import { Star, Loader2 } from "lucide-react";
 import { IMAGE_SIZES, imageUrl } from "@/lib/constants";
 import { ImageWithSpinner } from "@/components/ImageWithSpinner";
 import { useArtworkFallback } from "@/hooks/useArtworkFallback";
-import { skipsOwnArtwork } from "@/lib/anime-providers";
+import { hasLowResArtwork, skipsOwnArtwork } from "@/lib/anime-providers";
 
 interface ContentCardProps {
   posterPath: string | null;
@@ -36,16 +36,17 @@ export function ContentCard({
   orientation = "portrait",
 }: ContentCardProps) {
   const [loading, setLoading] = useState(false);
-  const { fallbackPoster, triggerFallback } = useArtworkFallback(title, year, mediaType, provider);
+  const { fallbackPoster, triggerFallback, settled } = useArtworkFallback(title, year, mediaType, provider);
   const isLandscape = orientation === "landscape";
   const skipOwn = skipsOwnArtwork(provider);
 
-  const posterUrl = fallbackPoster ?? (skipOwn ? null : imageUrl(posterPath, IMAGE_SIZES.poster.medium));
+  const lowRes = hasLowResArtwork(provider);
+  const posterUrl = fallbackPoster ?? (skipOwn || (lowRes && !settled) ? null : imageUrl(posterPath, IMAGE_SIZES.poster.medium));
 
   // provider's own poster is known dead, don't wait for an onError that'll never fire
   useEffect(() => {
-    if (skipOwn) triggerFallback();
-  }, [skipOwn, triggerFallback]);
+    if (skipOwn || lowRes) triggerFallback();
+  }, [skipOwn, lowRes, triggerFallback]);
 
   const inner = (
     // overflow-hidden lives one div deeper so it never clips this div's own shadow

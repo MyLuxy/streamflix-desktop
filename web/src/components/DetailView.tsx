@@ -14,7 +14,7 @@ import { useArtworkFallback } from "@/hooks/useArtworkFallback";
 import { useSeasonEpisodes } from "@/hooks/useStreamflix";
 import { useYoutubeTrailer } from "@/hooks/useYoutubeTrailer";
 import { IMAGE_SIZES, imageUrl } from "@/lib/constants";
-import { skipsOwnArtwork } from "@/lib/anime-providers";
+import { hasLowResArtwork, skipsOwnArtwork } from "@/lib/anime-providers";
 import { HlsPlayer } from "@/components/HlsPlayer";
 import { ImageWithSpinner } from "@/components/ImageWithSpinner";
 import { EpisodePickerModal } from "@/components/EpisodePickerModal";
@@ -161,15 +161,18 @@ export function DetailView({ data, mediaType, provider, realId, recommendations 
   const skipOwnArtwork = skipsOwnArtwork(provider);
   const backdropUrl = imageUrl(data.backdrop_path, IMAGE_SIZES.backdrop.large);
   const posterUrl = skipOwnArtwork ? null : imageUrl(data.poster_path, IMAGE_SIZES.poster.medium);
-  const { fallbackPoster, fallbackBackdrop, triggerFallback } = useArtworkFallback(
+  const { fallbackPoster, fallbackBackdrop, triggerFallback, settled } = useArtworkFallback(
     title, year ? String(year) : undefined, mediaType, provider
   );
-  const effectiveBackdropUrl = fallbackBackdrop ?? backdropUrl;
-  const effectivePosterUrl = fallbackPoster ?? posterUrl;
+  // mapping falls back to the portrait poster when a provider has no banner, that looks awful stretched wide
+  const backdropIsPoster = !data.backdrop_path || data.backdrop_path === data.poster_path;
+  const lowRes = hasLowResArtwork(provider);
+  const effectiveBackdropUrl = fallbackBackdrop ?? (!settled && (backdropIsPoster || lowRes) ? null : backdropUrl);
+  const effectivePosterUrl = fallbackPoster ?? (!settled && lowRes ? null : posterUrl);
   // hianime often has no backdrop and a dead poster too, dont wait for an onError that'll never fire
   useEffect(() => {
-    if (!backdropUrl || skipOwnArtwork) triggerFallback();
-  }, [backdropUrl, skipOwnArtwork, triggerFallback]);
+    if (!backdropUrl || backdropIsPoster || lowRes || skipOwnArtwork) triggerFallback();
+  }, [backdropUrl, backdropIsPoster, lowRes, skipOwnArtwork, triggerFallback]);
 
   const trailer = data.videos?.results?.find(
     (video) =>
