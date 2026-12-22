@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.utils.Base64
@@ -46,7 +47,7 @@ object SeriesFlixProvider : Provider {
     }
 
     private val service: SeriesFlixService by lazy {
-        val client = OkHttpClient.Builder()
+        val client = NetworkClient.newBuilder()
             .dns(DnsResolver.doh)
             .readTimeout(30, TimeUnit.SECONDS)
             .connectTimeout(30, TimeUnit.SECONDS)

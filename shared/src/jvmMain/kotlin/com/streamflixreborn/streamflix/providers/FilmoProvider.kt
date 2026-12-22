@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.extractors.Extractor
@@ -47,7 +48,7 @@ object FilmoProvider : Provider {
         override fun loadForRequest(url: HttpUrl): List<Cookie> = store[url.host] ?: emptyList()
     }
 
-    private fun clientBuilder() = OkHttpClient.Builder()
+    private fun clientBuilder() = NetworkClient.newBuilder()
         .dns(DnsResolver.doh)
         .cookieJar(cookieJar)
         .readTimeout(30, TimeUnit.SECONDS)

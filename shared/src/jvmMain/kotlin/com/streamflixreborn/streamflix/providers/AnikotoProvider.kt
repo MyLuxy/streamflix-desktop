@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.utils.Uri
@@ -454,7 +455,7 @@ object AnikotoProvider : Provider {
     private interface Service {
         companion object {
             fun build(): Service {
-                val client = OkHttpClient.Builder()
+                val client = NetworkClient.newBuilder()
                     .dns(DnsResolver.doh)
                     .addInterceptor { chain ->
                         val request = chain.request().newBuilder()

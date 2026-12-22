@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
@@ -349,7 +350,7 @@ object KidrazProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
 
     private interface Service {
         companion object {
-            private val client = OkHttpClient.Builder()
+            private val client = NetworkClient.newBuilder()
                 .readTimeout(30, TimeUnit.SECONDS)
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .addInterceptor { chain ->

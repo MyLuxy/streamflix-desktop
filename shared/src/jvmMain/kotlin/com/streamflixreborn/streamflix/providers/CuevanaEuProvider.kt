@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.utils.Log
 
 import com.streamflixreborn.streamflix.extractors.Extractor
@@ -34,7 +35,7 @@ object CuevanaEuProvider : Provider {
     private val uploadsBase: String get() = "$baseUrl/wp-content/uploads"
     private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkClient.newBuilder()
         .readTimeout(30, TimeUnit.SECONDS)
         .connectTimeout(30, TimeUnit.SECONDS)
         .dns(DnsResolver.doh)

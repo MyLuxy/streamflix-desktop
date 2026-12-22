@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.extractors.Extractor
 import com.streamflixreborn.streamflix.models.*
 import com.streamflixreborn.streamflix.utils.DnsResolver
@@ -26,7 +27,7 @@ object LatanimeProvider : Provider {
     override val language = "es"
     override val logo = "$baseUrl/public/img/logito.png"
 
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkClient.newBuilder()
         .cache(Cache(File(System.getProperty("user.home"), ".streamflix/cache/latanime"), 10 * 1024 * 1024))
         .dns(DnsResolver.doh).connectTimeout(30, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .addInterceptor { chain ->

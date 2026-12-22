@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.extractors.Extractor
@@ -58,7 +59,7 @@ object SeriesTurcasProvider : Provider {
     private val detailPageCache = ConcurrentHashMap<String, CachedDocument>()
 
     private val service: SeriesTurcasService by lazy {
-        val client = OkHttpClient.Builder()
+        val client = NetworkClient.newBuilder()
             .dns(DnsResolver.doh)
             .readTimeout(30, TimeUnit.SECONDS)
             .connectTimeout(30, TimeUnit.SECONDS)

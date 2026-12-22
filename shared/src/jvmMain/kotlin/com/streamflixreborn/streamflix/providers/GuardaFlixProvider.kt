@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
@@ -42,7 +43,7 @@ object GuardaFlixProvider : Provider {
     private interface GuardaFlixService {
         companion object {
             fun build(baseUrl: String): GuardaFlixService {
-                val clientBuilder = OkHttpClient.Builder()
+                val clientBuilder = NetworkClient.newBuilder()
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)
 

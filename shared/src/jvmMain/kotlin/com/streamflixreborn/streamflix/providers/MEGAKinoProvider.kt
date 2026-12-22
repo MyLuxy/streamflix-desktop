@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.extractors.Extractor
@@ -82,7 +83,7 @@ object MEGAKinoProvider : Provider {
 
         companion object {
             fun build(baseUrl: String): MEGAKinoService {
-                val client = OkHttpClient.Builder()
+                val client = NetworkClient.newBuilder()
                     .cookieJar(MyCookieJar())
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)

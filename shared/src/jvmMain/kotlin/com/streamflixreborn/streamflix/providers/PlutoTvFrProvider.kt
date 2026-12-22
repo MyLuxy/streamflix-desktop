@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.utils.Base64
 import com.streamflixreborn.streamflix.utils.Log
 import com.streamflixreborn.streamflix.models.*
@@ -17,7 +18,7 @@ object PlutoTvFrProvider : IptvProvider {
     private const val PLAYLIST_URL = "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_fr.m3u"
 
     // 🛡️ La Vacuna Anti-Bots (Edición IPTV con CookieJar integrado) 🛡️
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkClient.newBuilder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .cookieJar(object : CookieJar {

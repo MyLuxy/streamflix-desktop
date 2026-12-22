@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.utils.Log
@@ -27,7 +28,7 @@ class VavooProvider(override val language: String) : IptvProvider {
             "pl" to Triple("pl", "PL", listOf("Poland"))
         )
 
-        private val client = OkHttpClient.Builder()
+        private val client = NetworkClient.newBuilder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .build()

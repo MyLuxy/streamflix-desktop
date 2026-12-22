@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.utils.Base64
@@ -417,7 +418,7 @@ object FlixLatamProvider : Provider {
     private interface FlixLatamService {
         companion object {
             fun build(baseUrl: String): FlixLatamService {
-                val okHttpClient = OkHttpClient.Builder()
+                val okHttpClient = NetworkClient.newBuilder()
                     .addInterceptor { chain ->
                         val request = chain.request().newBuilder()
                             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36")

@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.Category
 import com.streamflixreborn.streamflix.models.Episode
 import com.streamflixreborn.streamflix.models.Genre
@@ -40,7 +41,7 @@ object Anime123HubProvider : Provider {
     private interface Anime123HubService {
         companion object {
             fun build(): Anime123HubService {
-                val client = OkHttpClient.Builder()
+                val client = NetworkClient.newBuilder()
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)
                     .dns(DnsResolver.doh)
@@ -62,7 +63,7 @@ object Anime123HubProvider : Provider {
 
     private val service = Anime123HubService.build()
 
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkClient.newBuilder()
         .readTimeout(30, TimeUnit.SECONDS)
         .connectTimeout(30, TimeUnit.SECONDS)
         .dns(DnsResolver.doh)

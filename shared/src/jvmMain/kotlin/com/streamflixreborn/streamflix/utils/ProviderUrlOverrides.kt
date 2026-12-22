@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.utils
 
+import com.streamflixreborn.streamflix.providers.Provider
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -39,7 +40,15 @@ object ProviderUrlOverrides {
 
     fun hostFor(provider: String): String? = entries[provider]?.to
 
-    fun targetFor(host: String): String? = byHost[host]
+    // providers that discover their own address (portal, cache) never hit the default host, so match the one in use right now too
+    fun targetFor(host: String): String? {
+        byHost[host]?.let { return it }
+        if (entries.isEmpty()) return null
+        return entries.entries.firstNotNullOfOrNull { (name, e) ->
+            val live = Provider.providers.keys.firstOrNull { it.name == name }?.baseUrl?.let(::hostOf)
+            if (live == host) e.to else null
+        }
+    }
 
     // returns the host that was stored, null when the input isnt a usable address
     fun set(provider: String, defaultHost: String, input: String): String? {

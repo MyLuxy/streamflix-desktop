@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
@@ -35,7 +36,7 @@ object AnimefenixProvider : Provider {
         .create(AnimefenixService::class.java)
 
     private fun getOkHttpClient(): OkHttpClient {
-        return OkHttpClient.Builder()
+        return NetworkClient.newBuilder()
             .cache(Cache(File("cacheDir", "okhttpcache"), 10 * 1024 * 1024))
             .readTimeout(30, TimeUnit.SECONDS)
             .connectTimeout(30, TimeUnit.SECONDS)

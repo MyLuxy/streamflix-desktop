@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.extractors.Extractor
@@ -257,7 +258,7 @@ object AnimeSugeProvider : Provider {
 
         companion object {
             fun build(): Service {
-                val client = OkHttpClient.Builder()
+                val client = NetworkClient.newBuilder()
                     .dns(DnsResolver.doh)
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)

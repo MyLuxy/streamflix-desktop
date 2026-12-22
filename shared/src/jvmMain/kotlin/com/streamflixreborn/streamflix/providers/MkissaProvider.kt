@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.utils.toCalendar
 
 import com.streamflixreborn.streamflix.models.ListItem
@@ -231,7 +232,7 @@ object MkissaProvider : Provider {
         .baseUrl(API_URL)
         .addConverterFactory(ScalarsConverterFactory.create())
         .client(
-            OkHttpClient.Builder()
+            NetworkClient.newBuilder()
                 .cache(Cache(File("cacheDir", "mkissa_okhttpcache"), 10 * 1024 * 1024))
                 .readTimeout(30, TimeUnit.SECONDS)
                 .connectTimeout(30, TimeUnit.SECONDS)
@@ -241,7 +242,7 @@ object MkissaProvider : Provider {
         .build()
         .create(MkissaService::class.java)
 
-    private val sourceResolverClient = OkHttpClient.Builder()
+    private val sourceResolverClient = NetworkClient.newBuilder()
         .dns(DnsResolver.doh)
         .followRedirects(true)
         .followSslRedirects(true)

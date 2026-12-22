@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
@@ -545,7 +546,7 @@ object FrenchAnimeProvider : Provider, ProviderConfigUrl {
     private interface FrenchAnimeService {
         companion object {
             fun build(): FrenchAnimeService {
-                val client = OkHttpClient.Builder()
+                val client = NetworkClient.newBuilder()
                     .dns(DnsResolver.doh)
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)

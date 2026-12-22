@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.utils.Base64
@@ -86,7 +87,7 @@ object CB01Provider : Provider {
 
         companion object {
             fun build(baseUrl: String): CB01Service {
-                val clientBuilder = OkHttpClient.Builder()
+                val clientBuilder = NetworkClient.newBuilder()
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)
 
@@ -117,7 +118,7 @@ object CB01Provider : Provider {
 
         companion object {
             fun build(): StayService {
-                val clientBuilder = OkHttpClient.Builder()
+                val clientBuilder = NetworkClient.newBuilder()
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)
 
@@ -637,7 +638,7 @@ object CB01Provider : Provider {
     private fun callUprotApi(apiBase: String, uprotId: String): String? {
         val apiUrl = "$apiBase$uprotId&key=${Keys.getUprotApiKey()}"
         return try {
-            val client = OkHttpClient.Builder()
+            val client = NetworkClient.newBuilder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
                 .build()

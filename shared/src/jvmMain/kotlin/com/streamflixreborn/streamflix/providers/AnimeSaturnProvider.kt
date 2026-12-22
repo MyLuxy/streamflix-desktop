@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.extractors.Extractor
 import com.streamflixreborn.streamflix.models.ListItem
 
@@ -65,7 +66,7 @@ object AnimeSaturnProvider : Provider {
     private interface AnimeSaturnService {
         companion object {
             fun build(baseUrl: String): AnimeSaturnService {
-                val client = OkHttpClient.Builder()
+                val client = NetworkClient.newBuilder()
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)
                     .dns(DnsResolver.doh)
@@ -342,7 +343,7 @@ object AnimeSaturnProvider : Provider {
     private interface SaturnNetService {
         companion object {
             fun build(): SaturnNetService {
-                val client = OkHttpClient.Builder()
+                val client = NetworkClient.newBuilder()
                     .readTimeout(30, TimeUnit.SECONDS)
                     .connectTimeout(30, TimeUnit.SECONDS)
                     .dns(DnsResolver.doh)

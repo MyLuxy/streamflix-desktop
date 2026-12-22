@@ -71,17 +71,19 @@ object NetworkClient {
         }
     }
 
+    // providers build their own clients, this keeps the manual address override working for all of them
+    fun newBuilder(): OkHttpClient.Builder = OkHttpClient.Builder().addInterceptor { chain ->
+        val request = chain.request()
+        val target = ProviderUrlOverrides.targetFor(request.url.host) ?: return@addInterceptor chain.proceed(request)
+        val moved = request.newBuilder().url(request.url.newBuilder().host(target).build())
+        listOf("Referer", "Origin").forEach { name ->
+            request.header(name)?.let { moved.header(name, it.replace(request.url.host, target)) }
+        }
+        chain.proceed(moved.build())
+    }
+
     private fun buildClient(dns: Dns, customizer: ((OkHttpClient.Builder) -> Unit)? = null): OkHttpClient {
-        val builder = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val request = chain.request()
-                val target = ProviderUrlOverrides.targetFor(request.url.host) ?: return@addInterceptor chain.proceed(request)
-                val moved = request.newBuilder().url(request.url.newBuilder().host(target).build())
-                listOf("Referer", "Origin").forEach { name ->
-                    request.header(name)?.let { moved.header(name, it.replace(request.url.host, target)) }
-                }
-                chain.proceed(moved.build())
-            }
+        val builder = newBuilder()
             .addInterceptor { chain ->
                 val original = chain.request()
                 val requestBuilder = original.newBuilder()

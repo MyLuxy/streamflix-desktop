@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.utils.Base64
@@ -654,7 +655,7 @@ object SuperStreamProvider : Provider {
 
         companion object {
             fun build(): SuperStreamApiService {
-                val client = OkHttpClient.Builder().dns(DnsResolver.doh).addInterceptor { chain ->
+                val client = NetworkClient.newBuilder().dns(DnsResolver.doh).addInterceptor { chain ->
                     val requestBuilder = chain.request().newBuilder()
                         .addHeader("Accept", "charset=utf-8")
                         .addHeader("Platform", "android")

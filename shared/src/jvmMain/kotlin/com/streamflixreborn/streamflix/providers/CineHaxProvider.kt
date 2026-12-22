@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 
 import com.streamflixreborn.streamflix.utils.MimeTypes
@@ -77,7 +78,7 @@ object CineHaxProvider : Provider {
 
     // region HTTP
 
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = NetworkClient.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .addInterceptor { chain ->

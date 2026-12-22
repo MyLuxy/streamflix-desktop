@@ -1,5 +1,6 @@
 package com.streamflixreborn.streamflix.providers
 
+import com.streamflixreborn.streamflix.utils.NetworkClient
 import com.streamflixreborn.streamflix.models.ListItem
 import com.tanasi.retrofit_jsoup.converter.JsoupConverterFactory
 import com.streamflixreborn.streamflix.extractors.Extractor
@@ -40,7 +41,7 @@ object PelisplustoProvider : Provider {
 
     private val SEASON_NUMBER_REGEX = Regex("""TEMPORADA\s+(\d+)""")
 
-    private val client = OkHttpClient.Builder()
+    private val client = NetworkClient.newBuilder()
         .addInterceptor { chain ->
             val request = chain.request().newBuilder()
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
