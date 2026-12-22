@@ -395,10 +395,9 @@ export function DetailView({ data, mediaType, provider, realId, recommendations 
                 updateEpisodeProgress(provider, realId, startSeason, startEpisode, { currentTime: ct, duration: dur });
               }
               if (finishedRef.current) return;
-              // a show only drops off after the last episode of the season, anything earlier has a next one waiting
-              const lastOfSeason = mediaType === "movie" ||
-                (!!currentSeasonEpisodes?.length && startEpisode >= currentSeasonEpisodes.length);
-              if (lastOfSeason && Number.isFinite(dur) && dur > 600 && dur - ct <= 6 * 60 && ct / dur >= 0.9) {
+              // a show only drops off after its very last episode, nextEpisode already covers the next season
+              const isFinale = mediaType === "movie" || (!!currentSeasonEpisodes?.length && !nextEpisode);
+              if (isFinale && Number.isFinite(dur) && dur > 600 && dur - ct <= 6 * 60 && ct / dur >= 0.9) {
                 finishedRef.current = true;
                 markFinished(provider, realId, mediaType);
                 return;
