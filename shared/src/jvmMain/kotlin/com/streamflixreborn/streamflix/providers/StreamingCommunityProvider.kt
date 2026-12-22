@@ -77,7 +77,7 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
     private fun isNativeId(id: String) = id.contains("-") || id.contains("?episode_id=")
 
     private val RECOVERY_COOLDOWN_MS = 5 * 60 * 1000L
-    private val DEFAULT_DOMAIN: String = "streamingcommunityz.pictures"
+    private val DEFAULT_DOMAIN: String = "streamingcommunityz.gratis"
     private val BLOCKED_DOMAINS = setOf("streamingcommunityz.green", "streamingunity.club", "streamingunity.bike", "streamingcommunityz.buzz", "streamingunity.cc")
     override val baseUrl = DEFAULT_DOMAIN
     private var _domain: String? = null
@@ -328,6 +328,9 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
                 }
             }
         } catch (e: Exception) { throw e }
+
+        // a parked or sold domain still answers 200, just without the page data, that has to count as the site being gone
+        if (res.props == null) error("home page came back without data")
 
         val sliders = res.props?.sliders ?: listOf()
         val categories = mutableListOf<Category>()
@@ -872,7 +875,7 @@ private object ScDomainHunter {
     private const val LIST_URL = "https://raw.githubusercontent.com/MyLuxy/streamflix-desktop/main/domains.json"
 
     // only used when the list above cant be fetched
-    val FALLBACK = listOf("streamingcommunityz.pictures")
+    val FALLBACK = listOf("streamingcommunityz.gratis")
 
     private val PREFIXES = listOf("streamingcommunityz", "streamingunity", "streamingcommunity")
     private val TLDS = (
