@@ -415,7 +415,8 @@ private val streamCache = ConcurrentHashMap<String, Video>()
 class StreamResolutionLoggedException(override val cause: Throwable) : Exception(cause.message, cause)
 
 // shared by handleStream and the download pipeline, races every server and returns whichever comes back usable first
-fun resolveVideoBlocking(provider: Provider, request: StreamRequest): Pair<Video, List<Video.Server>> {
+// downloads pass preferFetchable: a bypassProxy source only works from the browser, the backend usually gets a 403 on it
+fun resolveVideoBlocking(provider: Provider, request: StreamRequest, preferFetchable: Boolean = false): Pair<Video, List<Video.Server>> {
     DebugLog.info("stream", "resolving ${request.type} on ${provider.name} (${request.itemId})")
     // read from outside the timed-out block below so a timeout can still say how far it got
     var stage = "fetching metadata"
@@ -470,6 +471,7 @@ fun resolveVideoBlocking(provider: Provider, request: StreamRequest): Pair<Video
             val working = mutableListOf<Video.Server>()
             var firstSuccess: Pair<Video.Server, Video>? = null
             var requestedMatch: Pair<Video.Server, Video>? = null
+            var browserOnly: Pair<Video.Server, Video>? = null
             // collect every failure per server, only call it "not found" if EVERY server independently confirmed that
             val errors = mutableListOf<Pair<Video.Server, Throwable>>()
             var remaining = servers.size
@@ -480,7 +482,9 @@ fun resolveVideoBlocking(provider: Provider, request: StreamRequest): Pair<Video
                 val video = videoResult.getOrNull()
                 if (video != null && video.source.isNotBlank()) {
                     working.add(server)
-                    if (firstSuccess == null) firstSuccess = server to video
+                    if (preferFetchable && video.bypassProxy) {
+                        if (browserOnly == null) browserOnly = server to video
+                    } else if (firstSuccess == null) firstSuccess = server to video
                     if (request.serverId == server.id) requestedMatch = server to video
                 } else {
                     videoResult.exceptionOrNull()?.let { errors.add(server to it) }
@@ -500,7 +504,7 @@ fun resolveVideoBlocking(provider: Provider, request: StreamRequest): Pair<Video
                 }
             }
             jobs.forEach { it.cancel() }
-            val picked = requestedMatch ?: firstSuccess ?: run {
+            val picked = requestedMatch ?: firstSuccess ?: browserOnly ?: run {
                 val failure = streamFailure(errors.map { it.second }, servers.size, provider.name)
                 // per-server breakdown beats whichever error happened to land first in the list
                 val breakdown = errors.joinToString(", ") { (server, error) -> "${server.name}: ${error.describe()}" }

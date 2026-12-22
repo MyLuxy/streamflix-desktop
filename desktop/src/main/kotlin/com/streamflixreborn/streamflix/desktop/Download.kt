@@ -251,7 +251,7 @@ private fun runDownloadJob(jobId: String, provider: Provider, request: DownloadS
             request.provider, request.itemId, request.type,
             request.seasonNumber, request.episodeId, request.episodeNumber, request.serverId,
         )
-        val (video, _) = resolveVideoBlocking(provider, streamRequest)
+        val (video, _) = resolveVideoBlocking(provider, streamRequest, preferFetchable = true)
         checkPauseAndCancel(job)
 
         job.phase = DownloadPhase.FETCHING
@@ -394,11 +394,21 @@ private fun parsePlaylistSegments(text: String, baseUrl: String, headers: Map<St
     val segments = mutableListOf<Segment>()
     var currentKey: HlsKey? = null
     var mediaSequence = 0L
+    var lastInitUri: String? = null
     for (rawLine in text.lineSequence()) {
         val line = rawLine.trim()
         when {
             line.startsWith("#EXT-X-MEDIA-SEQUENCE") -> mediaSequence = line.substringAfter(":").toLongOrNull() ?: 0L
             line.startsWith("#EXT-X-KEY") -> currentKey = parseKeyLine(line, { resolve(it) }, headers)
+            // fmp4 playlists keep the moov in a separate init segment, without it ffmpeg cant read the concatenated fragments
+            line.startsWith("#EXT-X-MAP") -> {
+                val initUri = Regex("""URI="([^"]+)"""").find(line)?.groupValues?.get(1)
+                if (initUri != null && initUri != lastInitUri) {
+                    lastInitUri = initUri
+                    val key = currentKey
+                    segments.add(Segment(resolve(initUri), key, key?.explicitIv ?: key?.let { sequenceIv(mediaSequence) }))
+                }
+            }
             line.startsWith("#") || line.isBlank() -> { /* other tags dont matter for a plain download */ }
             else -> {
                 val key = currentKey
@@ -411,16 +421,53 @@ private fun parsePlaylistSegments(text: String, baseUrl: String, headers: Map<St
     return segments
 }
 
-private fun fetchSegmentsToFile(job: DownloadJob, segments: List<Segment>, headers: Map<String, String>?, outFile: File) {
-    java.io.FileOutputStream(outFile).buffered().use { out ->
-        segments.forEachIndexed { index, segment ->
-            checkPauseAndCancel(job)
-            val raw = fetchBytes(segment.url, headers) ?: error("failed to fetch segment ${index + 1}/${segments.size}")
-            val bytes = if (segment.key != null) decryptAes128(raw, segment.key.key, segment.iv!!) else raw
-            out.write(bytes)
-            // these all tend to come off one single cdn host, a small gap keeps us under its rate limit
-            if (index < segments.lastIndex) Thread.sleep(60)
+private const val SEGMENT_PARALLELISM = 5
+
+// fetches a few segments at once but hands them back in playlist order, so the output file stays sequential
+private fun fetchSegmentsOrdered(job: DownloadJob, segments: List<Segment>, startIndex: Int, headers: Map<String, String>?, onSegment: (Int, ByteArray) -> Unit) {
+    val pool = Executors.newFixedThreadPool(SEGMENT_PARALLELISM)
+    try {
+        val pending = java.util.ArrayDeque<Pair<Int, java.util.concurrent.Future<ByteArray?>>>()
+        var next = startIndex
+        fun submitNext() {
+            val index = next++
+            val segment = segments[index]
+            pending.addLast(index to pool.submit<ByteArray?> {
+                val raw = fetchBytes(segment.url, headers) ?: return@submit null
+                if (segment.key != null) decryptAes128(raw, segment.key.key, segment.iv!!) else raw
+            })
         }
+        while (next < segments.size && pending.size < SEGMENT_PARALLELISM * 2) submitNext()
+        while (pending.isNotEmpty()) {
+            checkPauseAndCancel(job)
+            val (index, future) = pending.removeFirst()
+            val bytes = try {
+                future.get()
+            } catch (e: java.util.concurrent.ExecutionException) {
+                throw e.cause ?: e
+            } ?: error("failed to fetch segment ${index + 1}/${segments.size}")
+            onSegment(index, bytes)
+            if (next < segments.size) submitNext()
+        }
+    } finally {
+        pool.shutdownNow()
+    }
+}
+
+// goes through a .part file so an interrupted run never leaves a truncated track that looks finished
+private fun fetchSegmentsToFile(job: DownloadJob, segments: List<Segment>, headers: Map<String, String>?, outFile: File, onSegment: (Int) -> Unit) {
+    val partFile = File(outFile.path + ".part")
+    try {
+        java.io.FileOutputStream(partFile).buffered().use { out ->
+            fetchSegmentsOrdered(job, segments, 0, headers) { index, bytes ->
+                out.write(bytes)
+                onSegment(index + 1)
+            }
+        }
+        java.nio.file.Files.move(partFile.toPath(), outFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    } catch (e: Exception) {
+        partFile.delete()
+        throw e
     }
 }
 
@@ -465,7 +512,10 @@ private fun fetchAndConcatSegments(job: DownloadJob, video: Video, workDir: File
             }
         }
         val variantUrl = bestUri?.let { resolve(masterUrl, it) } ?: error("no playable variant in master playlist")
-        fetch = manifestTextFor(variantUrl, headers) ?: error("could not fetch variant playlist")
+        fetch = manifestTextFor(variantUrl, headers) ?: run {
+            DebugLog.warn("download", "variant playlist unreachable: $variantUrl")
+            error("could not fetch variant playlist")
+        }
 
         // GROUP-ID ties the chosen variant to one of possibly several #EXT-X-MEDIA audio tracks (dub languages etc)
         if (audioGroupId != null) {
@@ -478,38 +528,37 @@ private fun fetchAndConcatSegments(job: DownloadJob, video: Video, workDir: File
         }
     }
 
-    // fetched early since some hosts sign these urls short-lived, and best effort since a dead audio link shouldnt kill a good video
-    if (audioSegments.isNotEmpty()) {
-        val audioFile = File(workDir, "segments_audio.ts")
-        if (!audioFile.exists() || audioFile.length() == 0L) {
-            runCatching { fetchSegmentsToFile(job, audioSegments, headers, audioFile) }
-                .onFailure {
-                    if (it is DownloadCancelledException) throw it
-                    audioFile.delete()
-                    DebugLog.warn("download", "couldn't fetch the audio track, continuing video-only: ${it.describe()}")
-                }
-        }
-    }
-
     val segments = parsePlaylistSegments(fetch.text, fetch.url, headers)
     if (segments.isEmpty()) error("no segments found in playlist")
+
+    // the audio track counts towards progress too, otherwise the bar sits at 0% for the whole audio download
+    var audioWeight = audioSegments.size
+    val totalWeight = { (audioWeight + segments.size).toDouble() }
+    val audioFile = File(workDir, "segments_audio.ts")
+
+    // fetched early since some hosts sign these urls short-lived, and best effort since a dead audio link shouldnt kill a good video
+    if (audioSegments.isNotEmpty() && (!audioFile.exists() || audioFile.length() == 0L)) {
+        runCatching {
+            fetchSegmentsToFile(job, audioSegments, headers, audioFile) { done -> onProgress(done / totalWeight()) }
+        }.onFailure {
+            if (it is DownloadCancelledException) throw it
+            audioWeight = 0
+            DebugLog.warn("download", "couldn't fetch the audio track, continuing video-only: ${it.describe()}")
+        }
+    }
 
     // only resume if the segment count still matches, a different count means the source changed and old bytes wont line up
     val canResume = meta.segmentsCompleted > 0 && meta.totalSegmentsAtCheckpoint == segments.size
     val startIndex = if (canResume) meta.segmentsCompleted else 0
     if (!canResume) outFile.delete()
     saveMeta(workDir, meta.copy(totalSegmentsAtCheckpoint = segments.size, segmentsCompleted = startIndex))
-    onProgress(startIndex.toDouble() / segments.size)
+    onProgress((audioWeight + startIndex) / totalWeight())
 
     java.io.FileOutputStream(outFile, startIndex > 0).buffered().use { out ->
-        segments.forEachIndexed { index, segment ->
-            if (index < startIndex) return@forEachIndexed
-            checkPauseAndCancel(job)
-            val raw = fetchBytes(segment.url, headers) ?: error("failed to fetch segment ${index + 1}/${segments.size}")
-            val bytes = if (segment.key != null) decryptAes128(raw, segment.key.key, segment.iv!!) else raw
+        fetchSegmentsOrdered(job, segments, startIndex, headers) { index, bytes ->
             out.write(bytes)
             saveMeta(workDir, meta.copy(totalSegmentsAtCheckpoint = segments.size, segmentsCompleted = index + 1))
-            onProgress((index + 1).toDouble() / segments.size)
+            onProgress((audioWeight + index + 1) / totalWeight())
         }
     }
 }
