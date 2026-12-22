@@ -41,6 +41,8 @@
       "providerUrlReset": "Reset",
       "providerUrlSaved": "Address saved",
       "providerUrlUnreachable": "Saved, but the site isn't responding",
+      "providerUrlConfirm": "This site isn't responding. Save it anyway?",
+      "providerUrlSaveAnyway": "Save anyway",
       "providerUrlResetDone": "Address reset",
       "providerUrlInvalid": "Invalid address",
       "providerUrlNotEditable": "This provider doesn't support changing its address.",

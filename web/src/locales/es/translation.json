@@ -41,6 +41,8 @@
       "providerUrlReset": "Restablecer",
       "providerUrlSaved": "Dirección guardada",
       "providerUrlUnreachable": "Guardado, pero el sitio no responde",
+      "providerUrlConfirm": "Este sitio no responde. ¿Guardarlo igualmente?",
+      "providerUrlSaveAnyway": "Guardar igualmente",
       "providerUrlResetDone": "Dirección restablecida",
       "providerUrlInvalid": "Dirección no válida",
       "providerUrlNotEditable": "Este proveedor no permite cambiar la dirección.",

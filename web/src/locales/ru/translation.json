@@ -41,6 +41,8 @@
       "providerUrlReset": "Сбросить",
       "providerUrlSaved": "Адрес сохранён",
       "providerUrlUnreachable": "Сохранено, но сайт не отвечает",
+      "providerUrlConfirm": "Сайт не отвечает. Сохранить всё равно?",
+      "providerUrlSaveAnyway": "Сохранить всё равно",
       "providerUrlResetDone": "Адрес сброшен",
       "providerUrlInvalid": "Неверный адрес",
       "providerUrlNotEditable": "Этот провайдер не поддерживает смену адреса.",

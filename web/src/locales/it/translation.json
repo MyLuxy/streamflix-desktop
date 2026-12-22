@@ -41,6 +41,8 @@
       "providerUrlReset": "Ripristina",
       "providerUrlSaved": "Indirizzo salvato",
       "providerUrlUnreachable": "Salvato, ma il sito non risponde",
+      "providerUrlConfirm": "Il sito non risponde. Salvarlo lo stesso?",
+      "providerUrlSaveAnyway": "Salva comunque",
       "providerUrlResetDone": "Indirizzo ripristinato",
       "providerUrlInvalid": "Indirizzo non valido",
       "providerUrlNotEditable": "Questo provider non supporta il cambio indirizzo.",

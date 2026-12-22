@@ -21,7 +21,7 @@ data class ProviderUrlInfo(
 )
 
 @Serializable
-data class ProviderUrlRequest(val provider: String, val url: String? = null, val reset: Boolean = false)
+data class ProviderUrlRequest(val provider: String, val url: String? = null, val reset: Boolean = false, val force: Boolean = false)
 
 @Serializable
 data class ProviderUrlResult(
@@ -81,9 +81,14 @@ fun handleProviderUrl(exchange: HttpExchange) {
                 return sendJson(exchange, 200, json.encodeToString(ProviderUrlResult(true, infoFor(provider))))
             }
 
+            val candidate = ProviderUrlOverrides.hostOf(request.url.orEmpty())
+                ?: return sendJson(exchange, 200, json.encodeToString(ProviderUrlResult(false, before, error = "invalid address")))
+            val reachable = ProviderUrlOverrides.isReachable(candidate)
+            if (!reachable && !request.force) {
+                return sendJson(exchange, 200, json.encodeToString(ProviderUrlResult(false, before, reachable = false, error = "unreachable")))
+            }
             val host = ProviderUrlOverrides.set(provider.name, before.defaultHost, request.url.orEmpty())
                 ?: return sendJson(exchange, 200, json.encodeToString(ProviderUrlResult(false, before, error = "invalid address")))
-            val reachable = ProviderUrlOverrides.isReachable(host)
             retryRealSite()
             DebugLog.info("settings", "${provider.name} now points to $host (reachable: $reachable)")
             sendJson(exchange, 200, json.encodeToString(ProviderUrlResult(true, infoFor(provider), reachable)))

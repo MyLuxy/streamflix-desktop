@@ -24,10 +24,12 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
   const [info, setInfo] = useState<ProviderUrlInfo | null>(null);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
 
   useEffect(() => {
     if (!provider) return;
     setInfo(null);
+    setUnreachable(false);
     fetch(`${BACKEND_URL}/api/settings/provider-url?provider=${encodeURIComponent(provider)}`)
       .then((res) => res.json())
       .then((data: ProviderUrlInfo) => {
@@ -37,7 +39,7 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
       .catch(() => toast.error(t("settings.providerUrlError")));
   }, [provider, t]);
 
-  const send = async (body: { url?: string; reset?: boolean }) => {
+  const send = async (body: { url?: string; reset?: boolean; force?: boolean }) => {
     if (!provider) return;
     setBusy(true);
     try {
@@ -47,6 +49,10 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
         body: JSON.stringify({ provider, ...body }),
       });
       const data = await res.json();
+      if (!data.success && data.error === "unreachable") {
+        setUnreachable(true);
+        return;
+      }
       if (!data.success) {
         toast.error(t(data.error === "invalid address" ? "settings.providerUrlInvalid" : "settings.providerUrlError"));
         return;
@@ -80,8 +86,11 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
           <div className="space-y-6 pt-2">
             <Input
               value={value}
-              onChange={(e) => setValue(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && value.trim() && !busy && send({ url: value })}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setUnreachable(false);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && value.trim() && !busy && !unreachable && send({ url: value })}
               placeholder="example.com"
               spellCheck={false}
               className="h-14 text-lg px-4"
@@ -92,16 +101,30 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
                 <p>{t("settings.providerUrlRemote")}: <span className="text-foreground">{info.remoteHost}</span></p>
               )}
             </div>
-            <div className="flex gap-4 pt-2">
-              <Button onClick={() => send({ url: value })} disabled={busy || !value.trim()} className="h-14 flex-1 text-lg">
-                {busy ? <Loader2 className="animate-spin" /> : t("settings.providerUrlSave")}
-              </Button>
-              {info.customHost && (
-                <Button onClick={() => send({ reset: true })} disabled={busy} variant="outline" className="h-14 flex-1 text-lg">
-                  {t("settings.providerUrlReset")}
+            {unreachable ? (
+              <div className="space-y-4 pt-2">
+                <p className="text-lg text-foreground">{t("settings.providerUrlConfirm")}</p>
+                <div className="flex gap-4">
+                  <Button onClick={() => send({ url: value, force: true })} disabled={busy} className="h-14 flex-1 text-lg">
+                    {busy ? <Loader2 className="animate-spin" /> : t("settings.providerUrlSaveAnyway")}
+                  </Button>
+                  <Button onClick={() => setUnreachable(false)} disabled={busy} variant="outline" className="h-14 flex-1 text-lg">
+                    {t("settings.cancel")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-4 pt-2">
+                <Button onClick={() => send({ url: value })} disabled={busy || !value.trim()} className="h-14 flex-1 text-lg">
+                  {busy ? <Loader2 className="animate-spin" /> : t("settings.providerUrlSave")}
                 </Button>
-              )}
-            </div>
+                {info.customHost && (
+                  <Button onClick={() => send({ reset: true })} disabled={busy} variant="outline" className="h-14 flex-1 text-lg">
+                    {t("settings.providerUrlReset")}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </DialogContent>
