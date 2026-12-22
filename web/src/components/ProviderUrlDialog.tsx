@@ -64,7 +64,7 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
 
   return (
     <Dialog open={!!provider} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl p-10 md:p-12 [&>button:last-child]:right-5 [&>button:last-child]:top-5 [&>button:last-child]:rounded-full [&>button:last-child]:p-2.5 [&>button:last-child]:opacity-80 [&>button:last-child]:hover:bg-secondary [&>button:last-child_svg]:h-7 [&>button:last-child_svg]:w-7">
+      <DialogContent className="max-w-2xl p-10 md:p-12 [&>button:last-child]:right-5 [&>button:last-child]:top-5 [&>button:last-child]:rounded-full [&>button:last-child]:p-2.5 [&>button:last-child]:opacity-80 hover:[&>button:last-child]:bg-secondary [&>button:last-child_svg]:h-7 [&>button:last-child_svg]:w-7">
         <DialogHeader>
           <DialogTitle className="text-2xl md:text-3xl pr-10">{t("settings.providerUrlTitle", { name: provider })}</DialogTitle>
           <DialogDescription className="text-base md:text-lg">{t("settings.providerUrlDesc")}</DialogDescription>
