@@ -60,6 +60,7 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
       if (body.reset) toast.success(t("settings.providerUrlResetDone"));
       else toast[data.reachable ? "success" : "warning"](t(data.reachable ? "settings.providerUrlSaved" : "settings.providerUrlUnreachable"));
       queryClient.invalidateQueries({ queryKey: ["streamflix", "providers"] });
+      await fetch("/api/revalidate", { method: "POST" }).catch(() => {});
       onClose();
     } catch {
       toast.error(t("settings.providerUrlError"));

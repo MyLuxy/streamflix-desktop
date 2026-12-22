@@ -40,8 +40,8 @@ export interface BackendEpisode {
   poster: string | null;
 }
 
-async function api<T>(path: string, revalidate = 300): Promise<T> {
-  const availabilitySensitive = /(?:[?&])provider=AnyMovie(?:&|$)/.test(path);
+async function api<T>(path: string, revalidate = 300, fresh = false): Promise<T> {
+  const availabilitySensitive = fresh || /(?:[?&])provider=AnyMovie(?:&|$)/.test(path);
   const res = await fetch(`${BACKEND_URL}${path}`, availabilitySensitive ? { cache: "no-store" } : { next: { revalidate } });
   if (!res.ok) throw new Error(`StreamFlix backend error: ${res.status} on ${path}`);
   return res.json() as Promise<T>;
@@ -132,7 +132,10 @@ export interface HomeRow {
 }
 
 export async function getHomeRows(provider: string, isIptv = false): Promise<HomeRow[]> {
-  const categories = await api<BackendCategory[]>(`/api/home?provider=${encodeURIComponent(provider)}`, 900);
+  const homePath = `/api/home?provider=${encodeURIComponent(provider)}`;
+  let categories = await api<BackendCategory[]>(homePath, 900);
+  // an empty home is never worth keeping in the cache, a hiccup or a wrong address would stick for 15 min
+  if (!categories.some((c) => c.items.length > 0)) categories = await api<BackendCategory[]>(homePath, 900, true);
   const nonEmpty = categories.filter((c) => c.items.length > 0);
 
   // prefer the first category with a real banner, poster-only stuff looked stretched in the hero
