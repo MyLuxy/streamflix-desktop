@@ -41,8 +41,6 @@
       "providerUrlReset": "Zurücksetzen",
       "providerUrlSaved": "Adresse gespeichert",
       "providerUrlUnreachable": "Gespeichert, aber die Seite antwortet nicht",
-      "providerUrlConfirm": "Diese Seite antwortet nicht. Trotzdem speichern?",
-      "providerUrlSaveAnyway": "Trotzdem speichern",
       "providerUrlResetDone": "Adresse zurückgesetzt",
       "providerUrlInvalid": "Ungültige Adresse",
       "providerUrlNotEditable": "Dieser Anbieter unterstützt keine Adressänderung.",

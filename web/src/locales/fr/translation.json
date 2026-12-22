@@ -41,8 +41,6 @@
       "providerUrlReset": "Réinitialiser",
       "providerUrlSaved": "Adresse enregistrée",
       "providerUrlUnreachable": "Enregistré, mais le site ne répond pas",
-      "providerUrlConfirm": "Ce site ne répond pas. L'enregistrer quand même ?",
-      "providerUrlSaveAnyway": "Enregistrer quand même",
       "providerUrlResetDone": "Adresse réinitialisée",
       "providerUrlInvalid": "Adresse invalide",
       "providerUrlNotEditable": "Ce fournisseur ne permet pas de changer d'adresse.",
