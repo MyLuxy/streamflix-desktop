@@ -15,6 +15,7 @@ import com.streamflixreborn.streamflix.models.TvShow
 import com.streamflixreborn.streamflix.models.Video
 import com.streamflixreborn.streamflix.utils.InertiaUtils
 import com.streamflixreborn.streamflix.utils.NetworkClient
+import com.streamflixreborn.streamflix.utils.ProviderUrlOverrides
 import com.streamflixreborn.streamflix.utils.TmdbUtils
 import com.streamflixreborn.streamflix.utils.UserPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -80,8 +81,15 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
     private val BLOCKED_DOMAINS = setOf("streamingcommunityz.green", "streamingunity.club", "streamingunity.bike", "streamingcommunityz.buzz", "streamingunity.cc")
     override val baseUrl = DEFAULT_DOMAIN
     private var _domain: String? = null
+    private var appliedOverride: String? = null
     private var domain: String
         get() {
+            val forced = ProviderUrlOverrides.hostFor(name)
+            if (forced != appliedOverride) {
+                appliedOverride = forced
+                _domain = forced
+                invalidateService()
+            }
             if (!_domain.isNullOrEmpty())
                 return _domain!!
 
@@ -116,6 +124,7 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
 
     // true when a retry is worth it: the domain changed, or the site answers where it always did and the failure was a blip
     private suspend fun recoverDomain(): Boolean {
+        if (ProviderUrlOverrides.hostFor(name) != null) return false
         val before = domain
         return recoveryMutex.withLock {
             // another call failed at the same moment and already found it
@@ -155,6 +164,14 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
             if (!recoverDomain()) throw e
             block()
         }
+
+    // back to the list kept in the repo after a manual domain gets cleared
+    suspend fun useRemoteDomain() {
+        val candidates = ScDomainHunter.remoteList()
+        val isBlocked = { host: String -> BLOCKED_DOMAINS.any { host.contains(it) } }
+        val found = ScDomainHunter.firstReachable(candidates, 12_000, isBlocked) ?: candidates.firstOrNull() ?: return
+        domain = found
+    }
 
     override val name: String
         get() = if (language == "it") "StreamingCommunity" else "StreamingCommunity (EN)"

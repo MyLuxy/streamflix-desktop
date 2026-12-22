@@ -85,6 +85,7 @@ export interface StreamflixProvider {
   tvShows: boolean;
   logo: string;
   iptv: boolean;
+  customHost?: string | null;
 }
 
 // stub: providers have no global queryable genre taxonomy, always resolves empty instead of a fake endpoint

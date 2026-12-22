@@ -62,6 +62,7 @@ fun main() {
     server.createContext("/api/download/cancel") { withCors(it) { handleDownloadCancel(it) } }
     server.createContext("/api/download/pause") { withCors(it) { handleDownloadPause(it) } }
     server.createContext("/api/settings/tmdb-key") { withCors(it) { handleTmdbKeySettings(it) } }
+    server.createContext("/api/settings/provider-url") { withCors(it) { handleProviderUrl(it) } }
     server.createContext("/api/debug/stream") { withCors(it) { handleDebugStream(it) } }
     server.createContext("/api/debug/check-providers") { withCors(it) { handleDebugCheckProviders(it) } }
     server.createContext("/api/debug/cancel") { withCors(it) { handleDebugCancel(it) } }
@@ -123,7 +124,7 @@ data class CategoryDto(val name: String, val items: List<ShowDto>)
 data class GenreResponseDto(val name: String, val items: List<ShowDto>, val nextPage: Int? = null)
 
 @Serializable
-data class ProviderDto(val name: String, val language: String, val movies: Boolean, val tvShows: Boolean, val logo: String, val iptv: Boolean = false)
+data class ProviderDto(val name: String, val language: String, val movies: Boolean, val tvShows: Boolean, val logo: String, val iptv: Boolean = false, val customHost: String? = null)
 
 @Serializable
 data class StreamRequest(
@@ -285,7 +286,7 @@ private fun handleProviders(exchange: HttpExchange) {
             // own icon follows whichever domain it is on now
             val favicon = if (provider.name.startsWith("StreamingCommunity")) provider.logo
                 else faviconOverride(provider.name) ?: faviconUrl(provider.baseUrl)
-            ProviderDto(provider.name, provider.language, support.movies, support.tvShows, favicon, iptv = provider is IptvProvider)
+            ProviderDto(provider.name, provider.language, support.movies, support.tvShows, favicon, iptv = provider is IptvProvider, customHost = providerCustomHost(provider))
         }.sortedBy { it.name.lowercase() }
     sendJson(exchange, 200, json.encodeToString(dtos))
 }

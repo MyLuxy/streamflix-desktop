@@ -1,4 +1,4 @@
-import { Languages, Server, Check, Search, Loader2, ExternalLink, Download, RotateCw, AlertTriangle, Info, TerminalSquare } from "lucide-react";
+import { Languages, Server, Check, Search, Loader2, ExternalLink, Download, RotateCw, AlertTriangle, Info, TerminalSquare, Pencil } from "lucide-react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ import { isDiscordPresenceEnabled, setDiscordPresenceEnabled } from "@/lib/disco
 import { useImagePreload } from "@/hooks/useImagePreload";
 import { allLanguageFlagUrls } from "@/lib/content-languages";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ProviderUrlDialog } from "@/components/ProviderUrlDialog";
 
 const CREDITS_AVATAR_URL = "https://github.com/MyLuxy.png?size=192";
 
@@ -48,6 +49,7 @@ export function SettingsPage() {
   const router = useRouter();
   const currentLocale = useLocale();
   const [debugOpen, setDebugOpen] = useState(false);
+  const [editingProvider, setEditingProvider] = useState<string | null>(null);
   // real value read in the effect below, localStorage isnt there on the server render
   const [discordPresence, setDiscordPresence] = useState(true);
   useEffect(() => setDiscordPresence(isDiscordPresenceEnabled()), []);
@@ -447,6 +449,7 @@ export function SettingsPage() {
                           isSelected={selectedProvider === p.name}
                           disabled={isPending}
                           onClick={() => changeProvider(p.name)}
+                          onEdit={() => setEditingProvider(p.name)}
                         />
                       ))}
                     </div>
@@ -464,6 +467,7 @@ export function SettingsPage() {
                           isSelected={selectedProvider === p.name}
                           disabled={isPending}
                           onClick={() => changeProvider(p.name)}
+                          onEdit={() => setEditingProvider(p.name)}
                         />
                       ))}
                     </div>
@@ -480,6 +484,7 @@ export function SettingsPage() {
                         isSelected={selectedProvider === p.name}
                         disabled={isPending}
                         onClick={() => changeProvider(p.name)}
+                          onEdit={() => setEditingProvider(p.name)}
                       />
                     ))}
                   </div>
@@ -532,6 +537,8 @@ export function SettingsPage() {
             </Button>
           </div>
         </section>
+
+        <ProviderUrlDialog provider={editingProvider} onClose={() => setEditingProvider(null)} />
 
         <Dialog open={debugOpen} onOpenChange={setDebugOpen}>
           <DialogContent className="max-w-3xl p-10 md:p-12 [&>button:last-child]:hidden">
@@ -654,40 +661,58 @@ function ProviderTile({
   isSelected,
   disabled,
   onClick,
+  onEdit,
 }: {
   provider: StreamflixProvider;
   isSelected: boolean;
   disabled: boolean;
   onClick: () => void;
+  onEdit: () => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className={`flex flex-col items-center gap-2.5 rounded-xl border-2 px-3 py-4 text-center transition-colors ${
-        isSelected
-          ? "border-primary bg-primary/10"
-          : "border-border hover:border-primary/50 hover:bg-secondary/60"
-      }`}
-    >
-      <div className="relative">
-        <img
-          src={proxyImage(provider.logo)}
-          alt=""
-          className="w-12 h-12 md:w-14 md:h-14 rounded-lg object-cover bg-muted"
-          onError={(e) => {
-            const img = e.target as HTMLImageElement;
-            if (img.src.endsWith(GENERIC_PROVIDER_LOGO)) return;
-            img.src = GENERIC_PROVIDER_LOGO;
-          }}
-        />
-        {isSelected && (
-          <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-primary flex items-center justify-center">
-            <Check className="w-3.5 h-3.5 text-primary-foreground" />
-          </span>
-        )}
-      </div>
-      <span className="text-sm font-medium text-foreground truncate w-full">{provider.name}</span>
-    </button>
+    <div className="relative">
+      <button
+        onClick={onClick}
+        disabled={disabled}
+        className={`flex w-full flex-col items-center gap-2.5 rounded-xl border-2 px-3 py-4 text-center transition-colors ${
+          isSelected
+            ? "border-primary bg-primary/10"
+            : "border-border hover:border-primary/50 hover:bg-secondary/60"
+        }`}
+      >
+        <div className="relative">
+          <img
+            src={proxyImage(provider.logo)}
+            alt=""
+            className="w-12 h-12 md:w-14 md:h-14 rounded-lg object-cover bg-muted"
+            onError={(e) => {
+              const img = e.target as HTMLImageElement;
+              if (img.src.endsWith(GENERIC_PROVIDER_LOGO)) return;
+              img.src = GENERIC_PROVIDER_LOGO;
+            }}
+          />
+          {isSelected && (
+            <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-primary flex items-center justify-center">
+              <Check className="w-3.5 h-3.5 text-primary-foreground" />
+            </span>
+          )}
+        </div>
+        <span className="text-sm font-medium text-foreground truncate w-full">{provider.name}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={t('settings.providerUrlEdit')}
+        title={t('settings.providerUrlEdit')}
+        className={`absolute top-2 left-2 w-7 h-7 rounded-full flex items-center justify-center border transition-colors ${
+          provider.customHost
+            ? "bg-primary text-primary-foreground border-primary"
+            : "bg-background/80 text-muted-foreground border-border hover:text-foreground hover:border-primary/50"
+        }`}
+      >
+        <Pencil className="w-3.5 h-3.5" />
+      </button>
+    </div>
   );
 }

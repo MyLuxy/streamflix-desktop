@@ -15,6 +15,9 @@ object UserPreferences {
 
     private fun get(key: String): String? = props.getProperty(key)
 
+    fun getRaw(key: String): String? = get(key)
+    fun setRaw(key: String, value: String?) = set(key, value)
+
     private fun set(key: String, value: String?) {
         if (value == null) props.remove(key) else props.setProperty(key, value)
         file.parentFile?.mkdirs()

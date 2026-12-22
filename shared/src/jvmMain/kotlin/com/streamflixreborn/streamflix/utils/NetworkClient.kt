@@ -74,6 +74,15 @@ object NetworkClient {
     private fun buildClient(dns: Dns, customizer: ((OkHttpClient.Builder) -> Unit)? = null): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .addInterceptor { chain ->
+                val request = chain.request()
+                val target = ProviderUrlOverrides.targetFor(request.url.host) ?: return@addInterceptor chain.proceed(request)
+                val moved = request.newBuilder().url(request.url.newBuilder().host(target).build())
+                listOf("Referer", "Origin").forEach { name ->
+                    request.header(name)?.let { moved.header(name, it.replace(request.url.host, target)) }
+                }
+                chain.proceed(moved.build())
+            }
+            .addInterceptor { chain ->
                 val original = chain.request()
                 val requestBuilder = original.newBuilder()
                 val isCorsRequest = original.header("Sec-Fetch-Mode") == "cors" ||
