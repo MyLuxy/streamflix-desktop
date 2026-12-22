@@ -41,6 +41,11 @@ private fun remoteHostFor(provider: Provider): String? =
 private fun defaultHostOf(provider: Provider): String =
     ProviderUrlOverrides.hostOf((provider as? ProviderConfigUrl)?.defaultBaseUrl ?: provider.baseUrl).orEmpty()
 
+// a provider that fell back to tmdb stays there for the session, a new address deserves a fresh try
+private fun retryRealSite() {
+    Provider.providers.keys.filterIsInstance<StreamingCommunityProvider>().forEach { it.retryRealSite() }
+}
+
 fun providerCustomHost(provider: Provider): String? = ProviderUrlOverrides.hostFor(provider.name)
 
 private fun infoFor(provider: Provider): ProviderUrlInfo {
@@ -71,6 +76,7 @@ fun handleProviderUrl(exchange: HttpExchange) {
             if (request.reset) {
                 ProviderUrlOverrides.clear(provider.name)
                 if (provider is StreamingCommunityProvider) runBlocking { provider.useRemoteDomain() }
+                retryRealSite()
                 DebugLog.info("settings", "${provider.name} address reset")
                 return sendJson(exchange, 200, json.encodeToString(ProviderUrlResult(true, infoFor(provider))))
             }
@@ -78,6 +84,7 @@ fun handleProviderUrl(exchange: HttpExchange) {
             val host = ProviderUrlOverrides.set(provider.name, before.defaultHost, request.url.orEmpty())
                 ?: return sendJson(exchange, 200, json.encodeToString(ProviderUrlResult(false, before, error = "invalid address")))
             val reachable = ProviderUrlOverrides.isReachable(host)
+            retryRealSite()
             DebugLog.info("settings", "${provider.name} now points to $host (reachable: $reachable)")
             sendJson(exchange, 200, json.encodeToString(ProviderUrlResult(true, infoFor(provider), reachable)))
         }

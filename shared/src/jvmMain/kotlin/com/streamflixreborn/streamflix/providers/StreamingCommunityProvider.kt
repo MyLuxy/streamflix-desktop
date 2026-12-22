@@ -165,11 +165,16 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
             block()
         }
 
+    // the address changed by hand, give the real site another go instead of staying on tmdb for the rest of the session
+    fun retryRealSite() {
+        usingFallback = false
+    }
+
     // back to the list kept in the repo after a manual domain gets cleared
     suspend fun useRemoteDomain() {
         val candidates = ScDomainHunter.remoteList()
         val isBlocked = { host: String -> BLOCKED_DOMAINS.any { host.contains(it) } }
-        val found = ScDomainHunter.firstReachable(candidates, 12_000, isBlocked) ?: candidates.firstOrNull() ?: return
+        val found = ScDomainHunter.firstReachable(candidates, 12_000, isBlocked) ?: return
         domain = found
     }
 
