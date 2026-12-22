@@ -64,10 +64,10 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
 
   return (
     <Dialog open={!!provider} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg p-8">
+      <DialogContent className="max-w-2xl p-10 md:p-12 [&>button:last-child]:right-5 [&>button:last-child]:top-5 [&>button:last-child]:rounded-full [&>button:last-child]:p-2.5 [&>button:last-child]:opacity-80 [&>button:last-child]:hover:bg-secondary [&>button:last-child_svg]:h-7 [&>button:last-child_svg]:w-7">
         <DialogHeader>
-          <DialogTitle className="text-xl md:text-2xl">{t("settings.providerUrlTitle", { name: provider })}</DialogTitle>
-          <DialogDescription className="text-base">{t("settings.providerUrlDesc")}</DialogDescription>
+          <DialogTitle className="text-2xl md:text-3xl pr-10">{t("settings.providerUrlTitle", { name: provider })}</DialogTitle>
+          <DialogDescription className="text-base md:text-lg">{t("settings.providerUrlDesc")}</DialogDescription>
         </DialogHeader>
 
         {!info ? (
@@ -75,9 +75,9 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
           </div>
         ) : !info.editable ? (
-          <p className="text-muted-foreground py-4">{t("settings.providerUrlNotEditable")}</p>
+          <p className="text-lg text-muted-foreground py-4">{t("settings.providerUrlNotEditable")}</p>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-6 pt-2">
             <Input
               value={value}
               onChange={(e) => setValue(e.target.value)}
@@ -85,20 +85,20 @@ export function ProviderUrlDialog({ provider, onClose }: { provider: string | nu
               placeholder="example.com"
               spellCheck={false}
               autoFocus
-              className="h-12 text-base"
+              className="h-14 text-lg px-4"
             />
-            <div className="text-sm text-muted-foreground space-y-0.5">
+            <div className="text-base text-muted-foreground space-y-1">
               <p>{t("settings.providerUrlOriginal")}: <span className="text-foreground">{info.defaultHost}</span></p>
               {info.remoteHost && (
                 <p>{t("settings.providerUrlRemote")}: <span className="text-foreground">{info.remoteHost}</span></p>
               )}
             </div>
-            <div className="flex gap-3 pt-2">
-              <Button onClick={() => send({ url: value })} disabled={busy || !value.trim()} className="h-12 flex-1 text-base">
+            <div className="flex gap-4 pt-2">
+              <Button onClick={() => send({ url: value })} disabled={busy || !value.trim()} className="h-14 flex-1 text-lg">
                 {busy ? <Loader2 className="animate-spin" /> : t("settings.providerUrlSave")}
               </Button>
               {info.customHost && (
-                <Button onClick={() => send({ reset: true })} disabled={busy} variant="outline" className="h-12 flex-1 text-base">
+                <Button onClick={() => send({ reset: true })} disabled={busy} variant="outline" className="h-14 flex-1 text-lg">
                   {t("settings.providerUrlReset")}
                 </Button>
               )}

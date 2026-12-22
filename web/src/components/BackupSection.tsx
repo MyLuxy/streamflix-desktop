@@ -81,37 +81,37 @@ export function BackupSection() {
       </div>
 
       <Dialog open={restoreOpen} onOpenChange={setRestoreOpen}>
-        <DialogContent className="max-w-lg p-8">
+        <DialogContent className="max-w-2xl p-10 md:p-12 [&>button:last-child]:right-5 [&>button:last-child]:top-5 [&>button:last-child]:rounded-full [&>button:last-child]:p-2.5 [&>button:last-child]:opacity-80 [&>button:last-child]:hover:bg-secondary [&>button:last-child_svg]:h-7 [&>button:last-child_svg]:w-7">
           <DialogHeader>
-            <DialogTitle className="text-xl md:text-2xl">{t("settings.backupRestoreTitle")}</DialogTitle>
-            <DialogDescription className="text-base">{t("settings.backupRestoreDesc")}</DialogDescription>
+            <DialogTitle className="text-2xl md:text-3xl pr-10">{t("settings.backupRestoreTitle")}</DialogTitle>
+            <DialogDescription className="text-base md:text-lg">{t("settings.backupRestoreDesc")}</DialogDescription>
           </DialogHeader>
 
-          <div className="max-h-72 overflow-y-auto space-y-2">
+          <div className="max-h-[22rem] overflow-y-auto space-y-3 pr-1">
             {files === null ? (
               <div className="flex justify-center py-6">
                 <Loader2 className="w-7 h-7 animate-spin text-primary" />
               </div>
             ) : files.length === 0 ? (
-              <p className="text-muted-foreground py-4">{t("settings.backupNone")}</p>
+              <p className="text-lg text-muted-foreground py-4">{t("settings.backupNone")}</p>
             ) : (
               files.map((file) => (
-                <div key={file.name} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+                <div key={file.name} className="flex items-center justify-between gap-4 rounded-xl border border-border p-5">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">{new Date(file.modified).toLocaleString()}</p>
-                    <p className="text-xs text-muted-foreground truncate">{formatSize(file.size)} · {file.name}</p>
+                    <p className="text-lg font-medium text-foreground">{new Date(file.modified).toLocaleString()}</p>
+                    <p className="text-sm text-muted-foreground truncate">{formatSize(file.size)} · {file.name}</p>
                   </div>
                   {confirming === file.name ? (
                     <div className="flex gap-2 flex-shrink-0">
-                      <Button size="sm" onClick={() => readBackup(file.name).then(restoreFrom)}>
+                      <Button className="h-12 px-5 text-base" onClick={() => readBackup(file.name).then(restoreFrom)}>
                         {t("settings.backupConfirmYes")}
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => setConfirming(null)}>
+                      <Button variant="outline" className="h-12 px-5 text-base" onClick={() => setConfirming(null)}>
                         {t("settings.cancel")}
                       </Button>
                     </div>
                   ) : (
-                    <Button size="sm" variant="outline" className="flex-shrink-0" onClick={() => setConfirming(file.name)}>
+                    <Button variant="outline" className="h-12 px-6 text-base flex-shrink-0" onClick={() => setConfirming(file.name)}>
                       {t("settings.backupRestore")}
                     </Button>
                   )}
@@ -131,7 +131,7 @@ export function BackupSection() {
               if (file) file.text().then(restoreFrom).catch(() => restoreFrom(null));
             }}
           />
-          <Button variant="outline" className="h-12 gap-2 text-base" onClick={() => pickerRef.current?.click()}>
+          <Button variant="outline" className="h-14 gap-3 text-lg [&_svg]:size-6" onClick={() => pickerRef.current?.click()}>
             <FileUp />
             {t("settings.backupPickFile")}
           </Button>

@@ -677,7 +677,7 @@ function ProviderTile({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="relative">
+    <div className="group relative">
       <button
         onClick={onClick}
         disabled={disabled}
@@ -711,13 +711,13 @@ function ProviderTile({
         onClick={onEdit}
         aria-label={t('settings.providerUrlEdit')}
         title={t('settings.providerUrlEdit')}
-        className={`absolute top-2 left-2 w-7 h-7 rounded-full flex items-center justify-center border transition-colors ${
+        className={`absolute top-2 right-2 w-11 h-11 rounded-full flex items-center justify-center border-2 shadow-md transition-all opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ${
           provider.customHost
             ? "bg-primary text-primary-foreground border-primary"
-            : "bg-background/80 text-muted-foreground border-border hover:text-foreground hover:border-primary/50"
+            : "bg-background text-foreground border-border hover:border-primary hover:text-primary"
         }`}
       >
-        <Pencil className="w-3.5 h-3.5" />
+        <Pencil className="w-5 h-5" />
       </button>
     </div>
   );
