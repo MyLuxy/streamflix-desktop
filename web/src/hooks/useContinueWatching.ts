@@ -140,6 +140,17 @@ export function useContinueWatching() {
     });
   };
 
+  // hides it and rewinds, so watching it again later starts from the top instead of the credits
+  const markFinished = (provider: string, realId: string, mediaType: "movie" | "tv") => {
+    setItems((prev) => {
+      const newItems = prev.map((i) =>
+        sameItem(i, { provider, realId, mediaType }) ? { ...i, hidden: true, currentTime: 0, progress: 0 } : i
+      );
+      saveToStorage(newItems);
+      return newItems;
+    });
+  };
+
   const clearAll = () => {
     localStorage.removeItem(STORAGE_KEY);
     setItems([]);
@@ -151,6 +162,7 @@ export function useContinueWatching() {
     activeProviderItems: items.filter((i) => i.provider === activeProvider && !i.hidden),
     addItem,
     removeItem,
+    markFinished,
     updateProgress,
     clearAll,
   };

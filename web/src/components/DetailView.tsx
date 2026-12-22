@@ -74,7 +74,9 @@ export function DetailView({ data, mediaType, provider, realId, recommendations 
   const searchParams = useSearchParams();
   // keeps player state in the url so reload doesnt lose it
   const initialWatch = parseWatchParam(searchParams.get("watch"));
-  const { addItem: addToContinueWatching, updateProgress, items: watchedItems } = useContinueWatching();
+  const { addItem: addToContinueWatching, updateProgress, markFinished, items: watchedItems } = useContinueWatching();
+  // set once the end is reached, so later progress ticks dont overwrite the rewound position
+  const finishedRef = useRef(false);
   const { updateEpisodeProgress, getEpisodeProgress } = useEpisodeProgress();
   const watchedItem = watchedItems.find((i) => i.provider === provider && i.realId === realId && i.mediaType === mediaType);
   const seasons = mediaType === "tv" && "seasons" in data ? data.seasons : [];
@@ -219,6 +221,7 @@ export function DetailView({ data, mediaType, provider, realId, recommendations 
   };
 
   const beginPlayback = (season?: number, episode?: number, episodeId?: string) => {
+    finishedRef.current = false;
     // only carry over saved progress if resuming the exact same episode
     const isResumingSameEpisode =
       mediaType === "movie" ||
@@ -388,15 +391,24 @@ export function DetailView({ data, mediaType, provider, realId, recommendations 
                 : undefined
             }
             onProgress={(ct, dur) => {
+              if (mediaType === "tv") {
+                updateEpisodeProgress(provider, realId, startSeason, startEpisode, { currentTime: ct, duration: dur });
+              }
+              if (finishedRef.current) return;
+              // a show only drops off after the last episode of the season, anything earlier has a next one waiting
+              const lastOfSeason = mediaType === "movie" ||
+                (!!currentSeasonEpisodes?.length && startEpisode >= currentSeasonEpisodes.length);
+              if (lastOfSeason && Number.isFinite(dur) && dur > 600 && dur - ct <= 6 * 60 && ct / dur >= 0.9) {
+                finishedRef.current = true;
+                markFinished(provider, realId, mediaType);
+                return;
+              }
               updateProgress(provider, realId, mediaType, {
                 currentTime: ct,
                 duration: dur,
                 season: mediaType === "tv" ? startSeason : undefined,
                 episode: mediaType === "tv" ? startEpisode : undefined,
               });
-              if (mediaType === "tv") {
-                updateEpisodeProgress(provider, realId, startSeason, startEpisode, { currentTime: ct, duration: dur });
-              }
             }}
             onAudioTrackChange={(label) => {
               updateProgress(provider, realId, mediaType, { audioTrack: label });
