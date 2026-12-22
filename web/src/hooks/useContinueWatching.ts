@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { getSelectedProviderClient, PROVIDER_CHANGED_EVENT } from "@/lib/provider";
+import { isHistoryEnabled } from "@/lib/history";
 
 // keyed by provider+realId, not the numeric id (thats just a hash, cant round trip to a url)
 export interface WatchedItem {
@@ -44,14 +45,12 @@ export function useContinueWatching() {
 
   const loadFromStorage = () => {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        setItems(parsed);
-      } catch (error) {
-        console.error("Error loading continue watching:", error);
-        setItems([]);
-      }
+    if (!stored) return setItems([]);
+    try {
+      setItems(JSON.parse(stored));
+    } catch (error) {
+      console.error("Error loading continue watching:", error);
+      setItems([]);
     }
   };
 
@@ -93,6 +92,7 @@ export function useContinueWatching() {
     mediaType: "movie" | "tv",
     updates: { currentTime?: number; duration?: number; season?: number; episode?: number; audioTrack?: string }
   ) => {
+    if (!isHistoryEnabled()) return;
     setItems((prev) => {
       const idx = prev.findIndex((i) => sameItem(i, { provider, realId, mediaType }));
       if (idx === -1) return prev;
@@ -113,6 +113,7 @@ export function useContinueWatching() {
   };
 
   const addItem = (item: Omit<WatchedItem, "addedAt" | "lastWatchedAt">) => {
+    if (!isHistoryEnabled()) return;
     const now = Date.now();
 
     setItems((prev) => {
@@ -142,6 +143,7 @@ export function useContinueWatching() {
 
   // hides it and rewinds, so watching it again later starts from the top instead of the credits
   const markFinished = (provider: string, realId: string, mediaType: "movie" | "tv") => {
+    if (!isHistoryEnabled()) return;
     setItems((prev) => {
       const newItems = prev.map((i) =>
         sameItem(i, { provider, realId, mediaType }) ? { ...i, hidden: true, currentTime: 0, progress: 0 } : i
@@ -159,7 +161,7 @@ export function useContinueWatching() {
   return {
     items,
     // hidden ones stay in raw `items` so DetailView can still resume them, just not shown here
-    activeProviderItems: items.filter((i) => i.provider === activeProvider && !i.hidden),
+    activeProviderItems: isHistoryEnabled() ? items.filter((i) => i.provider === activeProvider && !i.hidden) : [],
     addItem,
     removeItem,
     markFinished,

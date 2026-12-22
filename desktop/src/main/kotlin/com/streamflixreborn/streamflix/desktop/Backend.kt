@@ -63,6 +63,10 @@ fun main() {
     server.createContext("/api/download/pause") { withCors(it) { handleDownloadPause(it) } }
     server.createContext("/api/settings/tmdb-key") { withCors(it) { handleTmdbKeySettings(it) } }
     server.createContext("/api/settings/provider-url") { withCors(it) { handleProviderUrl(it) } }
+    server.createContext("/api/backup/save") { withCors(it) { handleBackupSave(it) } }
+    server.createContext("/api/backup/list") { withCors(it) { handleBackupList(it) } }
+    server.createContext("/api/backup/read") { withCors(it) { handleBackupRead(it) } }
+    server.createContext("/api/backup/open-folder") { withCors(it) { handleBackupOpenFolder(it) } }
     server.createContext("/api/debug/stream") { withCors(it) { handleDebugStream(it) } }
     server.createContext("/api/debug/check-providers") { withCors(it) { handleDebugCheckProviders(it) } }
     server.createContext("/api/debug/cancel") { withCors(it) { handleDebugCancel(it) } }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { isHistoryEnabled } from "@/lib/history";
 
 // separate from useContinueWatching, that one only keeps the latest episode per show
 export interface EpisodeProgress {
@@ -55,6 +56,7 @@ export function useEpisodeProgress() {
     episode: number,
     updates: { currentTime: number; duration: number }
   ) => {
+    if (!isHistoryEnabled()) return;
     setItems((prev) => {
       const idx = prev.findIndex((i) => sameEpisode(i, { provider, realId, season, episode }));
       // same dur=0 guard as useContinueWatching

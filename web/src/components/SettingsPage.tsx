@@ -40,6 +40,8 @@ import { useImagePreload } from "@/hooks/useImagePreload";
 import { allLanguageFlagUrls } from "@/lib/content-languages";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ProviderUrlDialog } from "@/components/ProviderUrlDialog";
+import { HistorySection } from "@/components/HistorySection";
+import { BackupSection } from "@/components/BackupSection";
 
 const CREDITS_AVATAR_URL = "https://github.com/MyLuxy.png?size=192";
 
@@ -499,6 +501,10 @@ export function SettingsPage() {
             </div>
           )}
         </section>
+
+        <HistorySection />
+
+        <BackupSection />
 
         {isDesktop && (
           <section className="bg-card rounded-2xl p-5 md:p-8 mt-6 md:mt-8">
