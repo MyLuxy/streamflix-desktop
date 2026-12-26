@@ -42,7 +42,7 @@ import java.util.concurrent.Executors
 private val backendPort = System.getenv("STREAMFLIX_BACKEND_PORT")?.toIntOrNull() ?: 3001
 
 fun main() {
-    val server = HttpServer.create(InetSocketAddress("0.0.0.0", backendPort), 0)
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", backendPort), 0)
     server.executor = Executors.newCachedThreadPool()
 
     server.createContext("/api/providers") { withCors(it) { handleProviders(it) } }
@@ -78,7 +78,7 @@ fun main() {
     server.createContext("/assets") { withCors(it) { serveAsset(it) } }
 
     server.start()
-    println("StreamFlix backend listening on http://0.0.0.0:$backendPort")
+    println("StreamFlix backend listening on http://127.0.0.1:$backendPort")
 }
 
 val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
