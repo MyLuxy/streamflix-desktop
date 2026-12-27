@@ -622,7 +622,7 @@ fun fetchWithDohFallback(url: String, headers: Map<String, String>?, maxBytes: I
         val builder = HttpRequest.newBuilder(URI.create(url)).timeout(java.time.Duration.ofSeconds(20)).GET()
         applyHeaders(builder, headers)
         val response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
-        val bytes = response.body().use { input ->
+        val bytes = StallGuard(response.body()).use { input ->
             if (maxBytes == Int.MAX_VALUE) input.readBytes() else input.readNBytes(maxBytes + 1)
         }
         NetworkClient.RawResponse(response.statusCode(), response.headers().firstValue("content-type").orElse(null), bytes, response.uri().toString())
