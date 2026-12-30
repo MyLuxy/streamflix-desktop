@@ -206,7 +206,7 @@ object AnimeXProvider : Provider {
 
     override suspend fun getTvShow(id: String): TvShow {
         val item = fetchAnime(id)
-        val episodes = if (item.optInt("episodeCount", 0) > 0) fetchEpisodes(id) else emptyList()
+        val episodes = fetchEpisodes(id)
         return TvShow(
             id = id, title = item.animeTitle(), overview = item.animeOverview(), poster = item.animePoster(),
             banner = item.optString("bannerImage").takeIf { it.isNotBlank() }, rating = item.animeRating(),

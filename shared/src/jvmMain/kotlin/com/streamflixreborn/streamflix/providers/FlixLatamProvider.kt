@@ -79,7 +79,7 @@ object FlixLatamProvider : Provider {
         }
         if (page > 1) return emptyList()
         return try {
-            val url = "$baseUrl/search?s=$query"
+            val url = "$baseUrl/search?s=${java.net.URLEncoder.encode(query, "UTF-8")}"
             val document = service.getPage(url, baseUrl)
             parseShows(document.select("article.item, div.result-item article, .items article"))
         } catch (e: Exception) {
@@ -403,7 +403,7 @@ object FlixLatamProvider : Provider {
         return elements.mapNotNull {
             val a = it.selectFirst("a") ?: return@mapNotNull null
             val href = a.attr("href")
-            val title = it.selectFirst("h3")?.text() ?: it.selectFirst(".title")?.text() ?: return@mapNotNull null
+            val title = it.selectFirst("h3")?.text() ?: it.selectFirst("h2")?.text() ?: it.selectFirst(".title")?.text() ?: return@mapNotNull null
             val poster = it.selectFirst("img")?.let { img -> img.attr("data-src").ifEmpty { img.attr("src") } }
             val id = href.getId()
 

@@ -121,7 +121,11 @@ object VostFreeProvider : Provider {
         if (page > 1) return emptyList()
 
         val document = service.getPage("$baseUrl/index.php?do=search&subaction=search&story=${URLEncoder.encode(query, "UTF-8")}")
-        return document.select("div.movie-poster").mapNotNull { parseGenreCard(it) }
+        val genreCards = document.select("div.movie-poster").mapNotNull { parseGenreCard(it) }
+        val searchCards = document.select("div.search-result").mapNotNull { el ->
+            parseCard(el, isMovie = el.select("a[href]").none { it.attr("href").contains("/animes-") })
+        }
+        return genreCards + searchCards
     }
 
     override suspend fun getMovies(page: Int): List<Movie> =
