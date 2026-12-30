@@ -6,6 +6,8 @@ import com.sun.net.httpserver.HttpExchange
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.net.URI
 import java.net.URLEncoder
@@ -15,6 +17,8 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -240,29 +244,56 @@ fun handleDownloadDelete(exchange: HttpExchange) {
     sendJson(exchange, 200, json.encodeToString(DownloadDeleteResponse(deleted, error = if (deleted) null else "could not delete file")))
 }
 
+// waits between attempts, about 4 minutes in all: enough for a router to restart
+private val RETRY_DELAYS_SECONDS = listOf(5, 15, 30, 60, 60, 60)
+
+// once data has started to arrive a failure is most likely the connection, so wait and carry on from the last segment
+// the stream is resolved again every time, its signed urls may have expired in the meantime
+private fun resolveAndFetch(job: DownloadJob, provider: Provider, request: DownloadStartRequest, workDir: File): Video {
+    var failures = 0
+    while (true) {
+        val segmentsBefore = loadMeta(workDir)?.segmentsCompleted ?: 0
+        try {
+            job.phase = DownloadPhase.RESOLVING
+            val streamRequest = StreamRequest(
+                request.provider, request.itemId, request.type,
+                request.seasonNumber, request.episodeId, request.episodeNumber, request.serverId,
+            )
+            val (video, _) = resolveVideoBlocking(provider, streamRequest, preferFetchable = true)
+            checkPauseAndCancel(job)
+
+            job.phase = DownloadPhase.FETCHING
+            // only trust a leftover meta.json if its actually for this exact title/episode
+            val existingMeta = loadMeta(workDir)?.takeIf {
+                it.provider == request.provider && it.itemId == request.itemId && it.type == request.type &&
+                    it.seasonNumber == request.seasonNumber && it.episodeNumber == request.episodeNumber
+            }
+            val meta = existingMeta ?: DownloadMeta(request.provider, request.itemId, request.type, request.seasonNumber, request.episodeNumber)
+            if (existingMeta != null) DebugLog.info("download", "resuming \"${request.title}\" from segment ${existingMeta.segmentsCompleted}")
+            fetchAndConcatSegments(job, video, workDir, meta) { fraction -> job.progress = fraction }
+            return video
+        } catch (e: DownloadCancelledException) {
+            throw e
+        } catch (e: Exception) {
+            if ((loadMeta(workDir)?.segmentsCompleted ?: 0) > segmentsBefore) failures = 0
+            if (job.progress == 0.0 || failures == RETRY_DELAYS_SECONDS.size) throw e
+            val delay = RETRY_DELAYS_SECONDS[failures++]
+            DebugLog.warn("download", "\"${request.title}\" interrupted, retrying in ${delay}s: ${e.describe()}")
+            repeat(delay) {
+                checkPauseAndCancel(job)
+                Thread.sleep(1000)
+            }
+        }
+    }
+}
+
 private fun runDownloadJob(jobId: String, provider: Provider, request: DownloadStartRequest) {
     val job = downloadJobs.getValue(jobId)
     val workDir = File(downloadsDir(), ".partial-${stableDownloadKey(request)}")
     DebugLog.info("download", "starting \"${request.title}\" on ${request.provider}")
     try {
         workDir.mkdirs()
-        job.phase = DownloadPhase.RESOLVING
-        val streamRequest = StreamRequest(
-            request.provider, request.itemId, request.type,
-            request.seasonNumber, request.episodeId, request.episodeNumber, request.serverId,
-        )
-        val (video, _) = resolveVideoBlocking(provider, streamRequest, preferFetchable = true)
-        checkPauseAndCancel(job)
-
-        job.phase = DownloadPhase.FETCHING
-        // only trust a leftover meta.json if its actually for this exact title/episode
-        val existingMeta = loadMeta(workDir)?.takeIf {
-            it.provider == request.provider && it.itemId == request.itemId && it.type == request.type &&
-                it.seasonNumber == request.seasonNumber && it.episodeNumber == request.episodeNumber
-        }
-        val meta = existingMeta ?: DownloadMeta(request.provider, request.itemId, request.type, request.seasonNumber, request.episodeNumber)
-        if (existingMeta != null) DebugLog.info("download", "resuming \"${request.title}\" from segment ${existingMeta.segmentsCompleted}")
-        fetchAndConcatSegments(job, video, workDir, meta) { fraction -> job.progress = fraction }
+        val video = resolveAndFetch(job, provider, request, workDir)
 
         // leave progress at 100% here, ffmpeg has no per-segment progress to report and resetting to 0 just looks like it restarted
         job.phase = DownloadPhase.ENCODING
@@ -299,18 +330,43 @@ private fun runDownloadJob(jobId: String, provider: Provider, request: DownloadS
     }
 }
 
+private val stallTimer = ScheduledThreadPoolExecutor(1) { Thread(it, "stall-timer").apply { isDaemon = true } }
+    .apply { removeOnCancelPolicy = true }
+
+// the http client only times out until the headers arrive, a connection that goes silent mid-body would block read() forever
+internal class StallGuard(private val input: InputStream, private val limitMillis: Long = 30_000) : InputStream() {
+    @Volatile private var stalled = false
+
+    override fun read(): Int = guarded { input.read() }
+    override fun read(b: ByteArray, off: Int, len: Int): Int = guarded { input.read(b, off, len) }
+    override fun close() = input.close()
+
+    private fun guarded(read: () -> Int): Int {
+        val timer = stallTimer.schedule({ stalled = true; input.close() }, limitMillis, TimeUnit.MILLISECONDS)
+        val count = try {
+            read()
+        } finally {
+            timer.cancel(false)
+        }
+        // closing it can look like a normal end of the body
+        if (stalled) throw IOException("no data for ${limitMillis / 1000}s")
+        return count
+    }
+}
+
 private const val MAX_SEGMENT_BYTES = 30L * 1024 * 1024
 
 private fun fetchBytes(url: String, headers: Map<String, String>?): ByteArray? {
     var lastStatus: Int? = null
+    var lastError: Throwable? = null
     repeat(5) { attempt ->
-        val bytes = runCatching {
-            val builder = HttpRequest.newBuilder(URI.create(url)).GET()
+        val result = runCatching {
+            val builder = HttpRequest.newBuilder(URI.create(url)).timeout(java.time.Duration.ofSeconds(20)).GET()
             applyHeaders(builder, headers)
             val response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
             lastStatus = response.statusCode()
             if (response.statusCode() !in 200..299) return@runCatching null
-            response.body().use { input ->
+            StallGuard(response.body()).use { input ->
                 val buffer = java.io.ByteArrayOutputStream()
                 val chunk = ByteArray(8192)
                 while (true) {
@@ -321,24 +377,26 @@ private fun fetchBytes(url: String, headers: Map<String, String>?): ByteArray? {
                 }
                 buffer.toByteArray()
             }
-        }.getOrNull()
-        if (bytes != null) return bytes
+        }
+        result.getOrNull()?.let { return it }
+        lastError = result.exceptionOrNull()
         // a 429 needs real wall clock time to clear, hammering it again instantly just extends the ban
         if (attempt < 4) Thread.sleep(if (lastStatus == 429) 800L * (attempt + 1) else 200L)
     }
     if (lastStatus != null) DebugLog.warn("download", "segment fetch gave up after retries, HTTP $lastStatus: $url")
+    (lastError as? IOException)?.let { throw it }
     return null
 }
 
 private fun downloadToFile(job: DownloadJob, url: String, headers: Map<String, String>?, outFile: File, onProgress: (Double) -> Unit) {
-    val builder = HttpRequest.newBuilder(URI.create(url)).GET()
+    val builder = HttpRequest.newBuilder(URI.create(url)).timeout(java.time.Duration.ofSeconds(20)).GET()
     applyHeaders(builder, headers)
     val response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
     if (response.statusCode() !in 200..299) error("download failed: HTTP ${response.statusCode()}")
     val total = response.headers().firstValueAsLong("content-length").orElse(-1)
     var written = 0L
     outFile.outputStream().buffered().use { out ->
-        response.body().use { input ->
+        StallGuard(response.body()).use { input ->
             val chunk = ByteArray(65536)
             while (true) {
                 checkPauseAndCancel(job)
@@ -541,7 +599,8 @@ private fun fetchAndConcatSegments(job: DownloadJob, video: Video, workDir: File
         runCatching {
             fetchSegmentsToFile(job, audioSegments, headers, audioFile) { done -> onProgress(done / totalWeight()) }
         }.onFailure {
-            if (it is DownloadCancelledException) throw it
+            // a connection lost halfway must not leave a video without sound, the caller tries again
+            if (it is DownloadCancelledException || it is IOException && job.progress > 0) throw it
             audioWeight = 0
             DebugLog.warn("download", "couldn't fetch the audio track, continuing video-only: ${it.describe()}")
         }
