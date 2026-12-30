@@ -71,7 +71,7 @@ object NetworkClient {
         }
     }
 
-    // providers build their own clients, this keeps the manual address override working for all of them
+    // providers build their own clients, this keeps the manual address override and the browser headers working for all of them
     fun newBuilder(): OkHttpClient.Builder = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
         val target = ProviderUrlOverrides.targetFor(request.url.host) ?: return@addInterceptor chain.proceed(request)
@@ -80,32 +80,31 @@ object NetworkClient {
             request.header(name)?.let { moved.header(name, it.replace(request.url.host, target)) }
         }
         chain.proceed(moved.build())
+    }.addInterceptor { chain ->
+        val original = chain.request()
+        val requestBuilder = original.newBuilder()
+        val isCorsRequest = original.header("Sec-Fetch-Mode") == "cors" ||
+                original.header("Sec-Fetch-Dest") == "empty"
+        // Only set default headers if not already provided by the caller (e.g. an extractor)
+        if (original.header("User-Agent") == null)
+            requestBuilder.header("User-Agent", USER_AGENT)
+        if (original.header("Accept") == null)
+            requestBuilder.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8")
+        if (original.header("Accept-Language") == null)
+            requestBuilder.header("Accept-Language", "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7")
+        if (!isCorsRequest && original.header("Sec-Fetch-Dest") == null)
+            requestBuilder.header("Sec-Fetch-Dest", "document")
+        if (!isCorsRequest && original.header("Sec-Fetch-Mode") == null)
+            requestBuilder.header("Sec-Fetch-Mode", "navigate")
+        if (!isCorsRequest && original.header("Sec-Fetch-Site") == null)
+            requestBuilder.header("Sec-Fetch-Site", "none")
+        if (!isCorsRequest && original.header("Upgrade-Insecure-Requests") == null)
+            requestBuilder.header("Upgrade-Insecure-Requests", "1")
+        chain.proceed(requestBuilder.build())
     }
 
     private fun buildClient(dns: Dns, customizer: ((OkHttpClient.Builder) -> Unit)? = null): OkHttpClient {
         val builder = newBuilder()
-            .addInterceptor { chain ->
-                val original = chain.request()
-                val requestBuilder = original.newBuilder()
-                val isCorsRequest = original.header("Sec-Fetch-Mode") == "cors" ||
-                        original.header("Sec-Fetch-Dest") == "empty"
-                // Only set default headers if not already provided by the caller (e.g. an extractor)
-                if (original.header("User-Agent") == null)
-                    requestBuilder.header("User-Agent", USER_AGENT)
-                if (original.header("Accept") == null)
-                    requestBuilder.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8")
-                if (original.header("Accept-Language") == null)
-                    requestBuilder.header("Accept-Language", "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7")
-                if (!isCorsRequest && original.header("Sec-Fetch-Dest") == null)
-                    requestBuilder.header("Sec-Fetch-Dest", "document")
-                if (!isCorsRequest && original.header("Sec-Fetch-Mode") == null)
-                    requestBuilder.header("Sec-Fetch-Mode", "navigate")
-                if (!isCorsRequest && original.header("Sec-Fetch-Site") == null)
-                    requestBuilder.header("Sec-Fetch-Site", "none")
-                if (!isCorsRequest && original.header("Upgrade-Insecure-Requests") == null)
-                    requestBuilder.header("Upgrade-Insecure-Requests", "1")
-                chain.proceed(requestBuilder.build())
-            }
             .cookieJar(cookieJar)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)

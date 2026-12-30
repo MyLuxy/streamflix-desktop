@@ -33,6 +33,7 @@ import com.streamflixreborn.streamflix.utils.UserPreferences
 import retrofit2.http.Field
 import retrofit2.http.FormUrlEncoded
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.Path
 
@@ -798,6 +799,8 @@ object WiflixProvider : Provider, ProviderPortalUrl, ProviderConfigUrl {
         @GET(".")
         suspend fun getHome(): Document
 
+        // the waf 403s a form post that claims Sec-Fetch-Site: none, a real search form is same-origin
+        @Headers("Sec-Fetch-Site: same-origin")
         @POST("index.php?do=search")
         @FormUrlEncoded
         suspend fun search(
