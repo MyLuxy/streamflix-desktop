@@ -36,6 +36,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
@@ -72,6 +73,14 @@ object CB01Provider : Provider {
         @Headers(USER_AGENT)
         @GET("search/{query}/page/{page}/")
         suspend fun search(@Path("query") query: String, @Path("page") page: Int): Document
+
+        @Headers(USER_AGENT)
+        @GET("serietv/search/{query}/")
+        suspend fun searchTvShows(@Path("query") query: String): Document
+
+        @Headers(USER_AGENT)
+        @GET("serietv/search/{query}/page/{page}/")
+        suspend fun searchTvShows(@Path("query") query: String, @Path("page") page: Int): Document
 
         @Headers(USER_AGENT)
         @GET
@@ -274,12 +283,34 @@ object CB01Provider : Provider {
             return (hdItems + genreItems).sortedBy { it.name }
         }
 
-        return try {
+        val movieResults = try {
             val doc = if (page <= 1) service.search(query) else service.search(query, page)
             doc.select("div.card.mp-post.horizontal").mapNotNull { parseHomeMovie(it) }
         } catch (_: Exception) {
             emptyList()
         }
+        val tvResults = try {
+            val doc = if (page <= 1) service.searchTvShows(query) else service.searchTvShows(query, page)
+            doc.select("div.card.mp-post.horizontal").mapNotNull { parseHomeTvShow(it) }.keepPlayableShows()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return movieResults + tvResults
+    }
+
+    private val playableShowCache = ConcurrentHashMap<String, Boolean>()
+
+    // a show only makes the list if at least one of its seasons has a mixdrop link
+    private suspend fun hasPlayableSeason(showUrl: String): Boolean {
+        playableShowCache[showUrl]?.let { return it }
+        val doc = try { service.getPage(showUrl) } catch (_: Exception) { return false }
+        val playable = doc.select("div.sp-body a[href]").any { it.text().contains("mixdrop", ignoreCase = true) }
+        playableShowCache[showUrl] = playable
+        return playable
+    }
+
+    private suspend fun List<TvShow>.keepPlayableShows(): List<TvShow> = coroutineScope {
+        map { show -> async { if (hasPlayableSeason(show.id)) show else null } }.awaitAll().filterNotNull()
     }
 
     override suspend fun getMovies(page: Int): List<Movie> {
@@ -294,7 +325,7 @@ object CB01Provider : Provider {
     override suspend fun getTvShows(page: Int): List<TvShow> {
         return try {
             val doc = if (page <= 1) service.getTvShows() else service.getTvShows(page)
-            doc.select("div.card.mp-post.horizontal").mapNotNull { parseHomeTvShow(it) }
+            doc.select("div.card.mp-post.horizontal").mapNotNull { parseHomeTvShow(it) }.keepPlayableShows()
         } catch (_: Exception) {
             emptyList()
         }
@@ -350,11 +381,8 @@ object CB01Provider : Provider {
 
             val body = wrap.selectFirst("div.sp-body")
             if (body != null) {
-                val hasLinks = body.select("a[href]").any { a ->
-                    val href = a.attr("href").lowercase()
-                    val text = a.text().lowercase()
-                    text.contains("mixdrop") || href.contains("stayonline.pro") || href.contains("uprot.net") || href.contains("maxstream")
-                }
+                // maxstream-only seasons need uprot keys, which desktop doesnt have
+                val hasLinks = body.select("a[href]").any { a -> a.text().contains("mixdrop", ignoreCase = true) }
                 if (!hasLinks) return@forEachIndexed
             }
 
@@ -544,8 +572,10 @@ object CB01Provider : Provider {
 
         return body.select("p").mapNotNull { p ->
             val text = p.text().trim()
-            val epNum = Regex("(\\d+)[x×](\\d+)").find(text)?.groupValues?.getOrNull(2)?.toIntOrNull()
-                ?: return@mapNotNull null
+            // one block can cover a whole range of seasons, so the season number in the line has to match too
+            val match = Regex("(\\d+)[x×](\\d+)").find(text) ?: return@mapNotNull null
+            if (match.groupValues[1].toIntOrNull() != seasonNum) return@mapNotNull null
+            val epNum = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
 
             val tmdbEp = tmdbEpisodes.find { it.number == epNum }
 
@@ -751,15 +781,10 @@ object CB01Provider : Provider {
                 val episodeNum = part.substringAfter("-e").toIntOrNull() ?: return emptyList()
 
                 val doc = service.getPage(showId)
-                val wrap = doc.select("div.sp-wrap").firstOrNull { w ->
-                    val head = w.selectFirst("div.sp-head")?.text()?.trim().orEmpty()
-                    head.contains(Regex("STAGIONE\\s+$seasonNum", RegexOption.IGNORE_CASE))
-                } ?: return emptyList()
-                val body = wrap.selectFirst("div.sp-body") ?: return emptyList()
-
-                val line = body.select("p").firstOrNull { para ->
-                    val text = para.text().trim()
-                    Regex("(\\d+)[x×](\\d+)").find(text)?.groupValues?.getOrNull(2)?.toIntOrNull() == episodeNum
+                // season headers are not always one per block ("STAGIONE 1 A 11"), so match the NxM line itself
+                val line = doc.select("div.sp-body p").firstOrNull { para ->
+                    val match = Regex("(\\d+)[x×](\\d+)").find(para.text().trim()) ?: return@firstOrNull false
+                    match.groupValues[1].toIntOrNull() == seasonNum && match.groupValues[2].toIntOrNull() == episodeNum
                 } ?: return emptyList()
 
                 val servers = mutableListOf<Video.Server>()
