@@ -42,7 +42,7 @@ import org.json.JSONObject
 object CB01Provider : Provider {
 
     override val name = "CB01"
-    override val baseUrl = "https://cb01official.uno"
+    override val baseUrl = "https://strada101.club"
     override val logo: String get() = "$baseUrl/apple-icon-180x180px.png"
     override val language = "it"
 
@@ -66,20 +66,12 @@ object CB01Provider : Provider {
         suspend fun getTvShows(@Path("page") page: Int): Document
 
         @Headers(USER_AGENT)
-        @GET(".")
-        suspend fun searchMovies(@Query("s") query: String): Document
+        @GET("search/{query}/")
+        suspend fun search(@Path("query") query: String): Document
 
         @Headers(USER_AGENT)
-        @GET("page/{page}/")
-        suspend fun searchMovies(@Path("page") page: Int, @Query("s") query: String): Document
-
-        @Headers(USER_AGENT)
-        @GET("serietv/")
-        suspend fun searchTvShows(@Query("s") query: String): Document
-
-        @Headers(USER_AGENT)
-        @GET("serietv/page/{page}/")
-        suspend fun searchTvShows(@Path("page") page: Int, @Query("s") query: String): Document
+        @GET("search/{query}/page/{page}/")
+        suspend fun search(@Path("query") query: String, @Path("page") page: Int): Document
 
         @Headers(USER_AGENT)
         @GET
@@ -282,21 +274,12 @@ object CB01Provider : Provider {
             return (hdItems + genreItems).sortedBy { it.name }
         }
 
-        val movieResults = try {
-            val movieDoc = if (page <= 1) service.searchMovies(query) else service.searchMovies(page, query)
-            movieDoc.select("div.card.mp-post.horizontal").mapNotNull { parseHomeMovie(it) }
+        return try {
+            val doc = if (page <= 1) service.search(query) else service.search(query, page)
+            doc.select("div.card.mp-post.horizontal").mapNotNull { parseHomeMovie(it) }
         } catch (_: Exception) {
             emptyList()
         }
-        
-        val tvResults = try {
-            val tvDoc = if (page <= 1) service.searchTvShows(query) else service.searchTvShows(page, query)
-            tvDoc.select("div.card.mp-post.horizontal").mapNotNull { parseHomeTvShow(it) }
-        } catch (_: Exception) {
-            emptyList()
-        }
-        
-        return movieResults + tvResults
     }
 
     override suspend fun getMovies(page: Int): List<Movie> {

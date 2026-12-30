@@ -77,7 +77,7 @@ class StreamingCommunityProvider(private val _language: String? = null) : Provid
     private fun isNativeId(id: String) = id.contains("-") || id.contains("?episode_id=")
 
     private val RECOVERY_COOLDOWN_MS = 5 * 60 * 1000L
-    private val DEFAULT_DOMAIN: String = "streamingcommunityz.gratis"
+    private val DEFAULT_DOMAIN: String = "streamingcommunityz.tours"
     private val BLOCKED_DOMAINS = setOf("streamingcommunityz.green", "streamingunity.club", "streamingunity.bike", "streamingcommunityz.buzz", "streamingunity.cc")
     override val baseUrl = DEFAULT_DOMAIN
     private var _domain: String? = null
@@ -875,7 +875,7 @@ private object ScDomainHunter {
     private const val LIST_URL = "https://raw.githubusercontent.com/MyLuxy/streamflix-desktop/main/domains.json"
 
     // only used when the list above cant be fetched
-    val FALLBACK = listOf("streamingcommunityz.gratis")
+    val FALLBACK = listOf("streamingcommunityz.tours")
 
     private val PREFIXES = listOf("streamingcommunityz", "streamingunity", "streamingcommunity")
     private val TLDS = (
