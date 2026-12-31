@@ -285,7 +285,7 @@ object AnimeXProvider : Provider {
 
         val headers = json.optJSONObject("headers")?.let { h ->
             h.keys().asSequence().associateWith { k -> h.getString(k) }
-        } ?: emptyMap()
+        }.orEmpty().ifEmpty { mapOf("Referer" to "$baseUrl/") } // the video hosts answer 403 without it
 
         val subtitles = json.optJSONArray("tracks")?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
