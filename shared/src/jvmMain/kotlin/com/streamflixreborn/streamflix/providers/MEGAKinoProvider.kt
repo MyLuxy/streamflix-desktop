@@ -25,11 +25,9 @@ import org.jsoup.nodes.Element
 import retrofit2.Retrofit
 import retrofit2.http.GET
 import retrofit2.http.Url
-import retrofit2.http.POST
-import retrofit2.http.Field
-import retrofit2.http.FormUrlEncoded
 import retrofit2.http.Headers
 import retrofit2.http.Path
+import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 import MyCookieJar
@@ -70,15 +68,15 @@ object MEGAKinoProvider : Provider {
         suspend fun getSerials(): Document
 
         @Headers(DEFAULT_AGENT)
-        @FormUrlEncoded
-        @POST("index.php?do=search")
+        // not a POST: the site keeps moving to a new domain, and the redirect would drop the form fields
+        @GET("index.php")
         suspend fun search(
-            @Field("do") doParam: String = "search",
-            @Field("subaction") subaction: String = "search",
-            @Field("search_start") searchStart: Int,
-            @Field("full_search") fullSearch: Int = 0,
-            @Field("result_from") resultFrom: Int,
-            @Field("story") story: String
+            @Query("do") doParam: String = "search",
+            @Query("subaction") subaction: String = "search",
+            @Query("search_start") searchStart: Int,
+            @Query("full_search") fullSearch: Int = 0,
+            @Query("result_from") resultFrom: Int,
+            @Query("story") story: String
         ): Document
 
         companion object {
