@@ -622,28 +622,49 @@ private fun fetchAndConcatSegments(job: DownloadJob, video: Video, workDir: File
     }
 }
 
-// software x264 so every machine gets the same result, pause isnt supported here but cancel is
-private fun transcodeToMp4(job: DownloadJob, input: File, audioInput: File?, output: File) {
+private val COPY_VIDEO = listOf("-c:v", "copy")
+private val COPY_AUDIO = listOf("-c:a", "copy")
+// software x264 so every machine gets the same result
+private val ENCODE_VIDEO = listOf("-c:v", "libx264", "-preset", "medium", "-crf", "23")
+private val ENCODE_AUDIO = listOf("-c:a", "aac", "-b:a", "160k")
+
+// most streams are already 8-bit h264 and aac: copying takes seconds instead of an hour and loses no quality
+// takes what "ffmpeg -i" prints about the inputs, anything else than those two gets re-encoded
+internal fun codecArgs(probe: String): List<String> {
+    val video = probe.lines().filter { "Video: " in it }
+    val audio = probe.lines().filter { "Audio: " in it }
+    val copyVideo = video.isNotEmpty() && video.all { "Video: h264" in it && Regex("""\byuv420p\b""").containsMatchIn(it) }
+    val copyAudio = audio.isNotEmpty() && audio.all { "Audio: aac" in it }
+    return (if (copyVideo) COPY_VIDEO else ENCODE_VIDEO) + (if (copyAudio) COPY_AUDIO else ENCODE_AUDIO)
+}
+
+// pause isnt supported here but cancel is
+private fun runFfmpeg(job: DownloadJob, args: List<String>): Pair<Int, String> {
     if (job.cancelled) throw DownloadCancelledException()
-    val cmd = mutableListOf(ffmpegPath(), "-y", "-i", input.absolutePath)
-    // audio came from a separate playlist, need an explicit map or ffmpeg just grabs input 0's own streams
-    if (audioInput != null) cmd += listOf("-i", audioInput.absolutePath, "-map", "0:v:0", "-map", "1:a:0")
-    cmd += listOf(
-        "-c:v", "libx264", "-preset", "medium", "-crf", "23",
-        // re-encoding audio instead of copying, ts audio needs a bitstream filter to go into mp4 as-is
-        "-c:a", "aac", "-b:a", "160k",
-        "-movflags", "+faststart",
-        output.absolutePath,
-    )
-    val process = ProcessBuilder(cmd).redirectErrorStream(true).start()
+    val process = ProcessBuilder(listOf(ffmpegPath(), "-y") + args).redirectErrorStream(true).start()
+    val printed = StringBuilder()
     val reader = process.inputStream.bufferedReader()
     while (true) {
         if (job.cancelled) {
             process.destroy()
             throw DownloadCancelledException()
         }
-        reader.readLine() ?: break
+        printed.appendLine(reader.readLine() ?: break)
     }
-    val exit = process.waitFor()
+    return process.waitFor() to printed.toString()
+}
+
+private fun transcodeToMp4(job: DownloadJob, input: File, audioInput: File?, output: File) {
+    val inputs = listOf("-i", input.absolutePath) + if (audioInput != null) listOf("-i", audioInput.absolutePath) else emptyList()
+    // audio came from a separate playlist, need an explicit map or ffmpeg just grabs input 0's own streams
+    val maps = if (audioInput != null) listOf("-map", "0:v:0", "-map", "1:a:0") else emptyList()
+    fun convert(codecs: List<String>): Int =
+        runFfmpeg(job, inputs + maps + codecs + listOf("-movflags", "+faststart", output.absolutePath)).first
+
+    // without an output ffmpeg only describes the inputs and exits with an error, which is fine here
+    val codecs = codecArgs(runFfmpeg(job, inputs).second)
+    var exit = convert(codecs)
+    // a stream too broken to copy can still be re-encoded
+    if (exit != 0 && codecs != ENCODE_VIDEO + ENCODE_AUDIO) exit = convert(ENCODE_VIDEO + ENCODE_AUDIO)
     if (exit != 0 || !output.exists()) error("ffmpeg exited with code $exit")
 }
